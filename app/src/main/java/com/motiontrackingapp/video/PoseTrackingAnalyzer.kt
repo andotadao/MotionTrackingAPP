@@ -38,13 +38,14 @@ class PoseTrackingAnalyzer {
                     scale = project.cropScale
                 )
             }
-            val manualAnchors = (project.manualKeyframes + listOfNotNull(userTargetAnchor))
+            val landmarkGuidance = project.landmarkGuidance(trimStart, trimEnd)
+            val manualAnchors = (project.manualKeyframes + listOfNotNull(userTargetAnchor, landmarkGuidance?.anchor))
                 .distinctBy { it.timeMs }
                 .sortedBy { it.timeMs }
             val sampleTimes = (sampleTimes(trimStart, trimEnd) + manualAnchors.map { it.timeMs })
                 .distinct()
                 .sorted()
-            val targetHint = project.targetBox?.let { it.x + it.width / 2f to it.y + it.height / 2f }
+            val targetHint = landmarkGuidance?.center ?: project.targetBox?.let { it.x + it.width / 2f to it.y + it.height / 2f }
 
             val firstPassSamples = detectSamples(retriever, detector, sampleTimes)
             val firstPassTrack = buildTrack(firstPassSamples, project, manualAnchors, targetHint)
@@ -62,6 +63,7 @@ class PoseTrackingAnalyzer {
                     if (smoothedKeyframes.size > keyframes.size) add("Reduced ${smoothedKeyframes.size - keyframes.size} low-motion keyframes for smoother motion.")
                     if (adaptiveTimes.isNotEmpty()) add("Added ${adaptiveTimes.size} focused samples in uncertain motion sections.")
                     if (userTargetAnchor != null) add("Used selected target as an analysis anchor.")
+                    if (landmarkGuidance != null) add("Used ${landmarkGuidance.count} body landmark points as a tracking anchor.")
                     if (project.manualKeyframes.isNotEmpty()) add("Applied ${project.manualKeyframes.size} manual refine anchors.")
                     if (keyframes.size < 6) add("Pose detection was sparse. Trim closer to the climbing section or select a larger visible person.")
                 }
@@ -72,6 +74,42 @@ class PoseTrackingAnalyzer {
             detector.close()
             retriever.release()
         }
+    }
+
+    private fun MotionProject.landmarkGuidance(
+        trimStartMs: Long,
+        trimEndMs: Long
+    ): LandmarkGuidance? {
+        val valid = bodyLandmarks
+            .filter { it.x in 0f..1f && it.y in 0f..1f }
+            .filter { it.timeMs in trimStartMs..trimEndMs }
+        if (valid.size < 3) return null
+
+        val centerX = valid.map { it.x }.average().toFloat().coerceIn(0f, 1f)
+        val centerY = valid.map { it.y }.average().toFloat().coerceIn(0f, 1f)
+        val minX = valid.minOf { it.x }
+        val maxX = valid.maxOf { it.x }
+        val minY = valid.minOf { it.y }
+        val maxY = valid.maxOf { it.y }
+        val bodySpan = max(maxX - minX, maxY - minY).coerceAtLeast(0.08f)
+        val anchorScale = max(cropScale, (bodySpan * 1.65f).coerceIn(0.42f, 0.94f))
+        val anchorTime = valid
+            .groupingBy { it.timeMs }
+            .eachCount()
+            .maxByOrNull { it.value }
+            ?.key
+            ?: valid.first().timeMs
+
+        return LandmarkGuidance(
+            center = centerX to centerY,
+            count = valid.size,
+            anchor = CropKeyframe(
+                timeMs = anchorTime.coerceIn(trimStartMs, trimEndMs),
+                centerX = centerX,
+                centerY = centerY,
+                scale = anchorScale
+            )
+        )
     }
 
     private suspend fun detectSamples(
@@ -559,6 +597,12 @@ class PoseTrackingAnalyzer {
         val velocityX: Float,
         val velocityY: Float,
         val scale: Float
+    )
+
+    private data class LandmarkGuidance(
+        val center: Pair<Float, Float>,
+        val count: Int,
+        val anchor: CropKeyframe
     )
 
     private companion object {

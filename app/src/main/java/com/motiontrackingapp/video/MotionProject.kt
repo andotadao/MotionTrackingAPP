@@ -18,6 +18,7 @@ data class MotionProject(
     val targetTimeMs: Long = 0,
     val keyframes: List<CropKeyframe> = emptyList(),
     val manualKeyframes: List<CropKeyframe> = emptyList(),
+    val bodyLandmarks: List<UserBodyLandmark> = emptyList(),
     val analysisProgress: Float = 0f,
     val analysisMessage: String = ""
 )
@@ -51,4 +52,20 @@ data class CropKeyframe(
     val centerX: Float,
     val centerY: Float,
     val scale: Float
+)
+
+enum class BodyLandmarkKind {
+    Face,
+    Torso,
+    LeftHand,
+    RightHand,
+    LeftFoot,
+    RightFoot
+}
+
+data class UserBodyLandmark(
+    val kind: BodyLandmarkKind,
+    val timeMs: Long,
+    val x: Float,
+    val y: Float
 )
