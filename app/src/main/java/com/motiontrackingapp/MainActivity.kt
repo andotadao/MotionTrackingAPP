@@ -422,10 +422,19 @@ private fun FrameTargetScreen(
     onBack: () -> Unit,
     onNext: () -> Unit
 ) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     var selectedLandmark by remember(project.sourceUri) { mutableStateOf(BodyLandmarkKind.Face) }
 
     LaunchedEffect(project.sourceUri, project.trimStartMs, project.trimEndMs) {
         onScrub(0f)
+        val bestGuideFrameMs = withContext(Dispatchers.Default) {
+            MediaPipePoseTrackingAnalyzer().findBestGuideFrame(context, project)
+        }
+        val trimStart = project.trimStartMs
+        val trimEnd = effectiveTrimEndMs(project)
+        if (bestGuideFrameMs != null && trimEnd > trimStart) {
+            onScrub(((bestGuideFrameMs - trimStart).toFloat() / (trimEnd - trimStart).toFloat()).coerceIn(0f, 1f))
+        }
     }
 
     ScreenColumn {
