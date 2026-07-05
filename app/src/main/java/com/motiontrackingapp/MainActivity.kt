@@ -424,6 +424,11 @@ private fun FrameTargetScreen(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var selectedLandmark by remember(project.sourceUri) { mutableStateOf(BodyLandmarkKind.Face) }
+    val completedLandmarkKinds = project.bodyLandmarks.map { it.kind }.toSet()
+
+    LaunchedEffect(completedLandmarkKinds) {
+        firstMissingBodyLandmarkKind(project.bodyLandmarks)?.let { selectedLandmark = it }
+    }
 
     LaunchedEffect(project.sourceUri, project.trimStartMs, project.trimEndMs) {
         onScrub(0f)
@@ -444,10 +449,15 @@ private fun FrameTargetScreen(
                 .pointerInput(project.aspect) {
                     detectTapGestures { offset ->
                         val stagePadding = 8.dp.toPx()
-                        val contentWidth = (size.width.toFloat() - stagePadding * 2f).coerceAtLeast(1f)
-                        val contentHeight = (size.height.toFloat() - stagePadding * 2f).coerceAtLeast(1f)
-                        val centerX = ((offset.x - stagePadding) / contentWidth).coerceIn(0f, 1f)
-                        val centerY = ((offset.y - stagePadding) / contentHeight).coerceIn(0f, 1f)
+                        val contentSize = Size(
+                            width = (size.width.toFloat() - stagePadding * 2f).coerceAtLeast(1f),
+                            height = (size.height.toFloat() - stagePadding * 2f).coerceAtLeast(1f)
+                        )
+                        val videoRect = videoContentRect(project, contentSize)
+                        val localX = offset.x - stagePadding - videoRect.left
+                        val localY = offset.y - stagePadding - videoRect.top
+                        val centerX = (localX / videoRect.width).coerceIn(0f, 1f)
+                        val centerY = (localY / videoRect.height).coerceIn(0f, 1f)
                         val landmark = UserBodyLandmark(
                             kind = selectedLandmark,
                             timeMs = playbackPositionMs(project, scrubPosition),
@@ -457,7 +467,8 @@ private fun FrameTargetScreen(
                         onBodyLandmark(
                             landmark
                         )
-                        selectedLandmark = nextBodyLandmarkKind(selectedLandmark, project.bodyLandmarks + landmark)
+                        selectedLandmark = firstMissingBodyLandmarkKind(project.bodyLandmarks + landmark)
+                            ?: nextBodyLandmarkKind(selectedLandmark, project.bodyLandmarks + landmark)
                     }
                 }
         ) {
@@ -553,6 +564,11 @@ private fun nextBodyLandmarkKind(
     val completed = existing.map { it.kind }.toMutableSet().apply { add(current) }
     return sequence.firstOrNull { it !in completed }
         ?: sequence[(sequence.indexOf(current).coerceAtLeast(0) + 1) % sequence.size]
+}
+
+private fun firstMissingBodyLandmarkKind(existing: List<UserBodyLandmark>): BodyLandmarkKind? {
+    val completed = existing.map { it.kind }.toSet()
+    return BodyLandmarkKind.values().firstOrNull { it !in completed }
 }
 
 private fun List<UserBodyLandmark>.toTargetBox(): TargetBox? {
@@ -1035,6 +1051,7 @@ private fun VideoStage(
                 drawLine(Coral, Offset(w * scrubPosition, h * 0.78f), Offset(w * scrubPosition, h * 0.94f), 4f, StrokeCap.Round)
             }
             if (showCrop) {
+                val videoRect = videoContentRect(project, size)
                 val activeCrop = interpolatedCropKeyframe(project, playbackPositionMs)
                 val crop = cropRectFor(
                     project.copy(
@@ -1042,25 +1059,31 @@ private fun VideoStage(
                         cropCenterY = activeCrop.centerY,
                         cropScale = activeCrop.scale
                     ),
-                    size
+                    videoRect.size
                 )
-                drawRoundRect(Ink.copy(alpha = 0.16f), topLeft = crop.topLeft, size = crop.size, cornerRadius = CornerRadius(18f, 18f))
-                drawRoundRect(Cyan, topLeft = crop.topLeft, size = crop.size, cornerRadius = CornerRadius(18f, 18f), style = Stroke(width = 4.5f))
+                val cropTopLeft = Offset(videoRect.left + crop.left, videoRect.top + crop.top)
+                drawRoundRect(Ink.copy(alpha = 0.16f), topLeft = cropTopLeft, size = crop.size, cornerRadius = CornerRadius(18f, 18f))
+                drawRoundRect(Cyan, topLeft = cropTopLeft, size = crop.size, cornerRadius = CornerRadius(18f, 18f), style = Stroke(width = 4.5f))
             }
             if (showTarget) {
                 project.targetBox?.let { target ->
+                    val videoRect = videoContentRect(project, size)
                     drawRoundRect(
                         Coral,
-                        topLeft = Offset(w * target.x, h * target.y),
-                        size = Size(w * target.width, h * target.height),
+                        topLeft = Offset(videoRect.left + videoRect.width * target.x, videoRect.top + videoRect.height * target.y),
+                        size = Size(videoRect.width * target.width, videoRect.height * target.height),
                         cornerRadius = CornerRadius(14f, 14f),
                         style = Stroke(width = 4f)
                     )
                 }
             }
             if (showBodyLandmarks && project.bodyLandmarks.isNotEmpty()) {
+                val videoRect = videoContentRect(project, size)
                 project.bodyLandmarks.forEach { landmark ->
-                    val center = Offset(w * landmark.x, h * landmark.y)
+                    val center = Offset(
+                        videoRect.left + videoRect.width * landmark.x,
+                        videoRect.top + videoRect.height * landmark.y
+                    )
                     drawCircle(PureWhite.copy(alpha = 0.90f), radius = 12f, center = center)
                     drawCircle(bodyLandmarkColor(landmark.kind), radius = 8f, center = center)
                 }
@@ -1372,6 +1395,22 @@ private fun cropRectFor(project: MotionProject, size: Size): Rect {
     val left = (centerX - cropWidth / 2f).coerceIn(0f, (size.width - cropWidth).coerceAtLeast(0f))
     val top = (centerY - cropHeight / 2f).coerceIn(0f, (size.height - cropHeight).coerceAtLeast(0f))
     return Rect(Offset(left, top), Size(cropWidth, cropHeight))
+}
+
+private fun videoContentRect(project: MotionProject, size: Size): Rect {
+    val containerAspect = (size.width / size.height.coerceAtLeast(1f)).coerceAtLeast(0.001f)
+    val videoAspect = sourceAspectRatio(project)
+    return if (videoAspect > containerAspect) {
+        val contentWidth = size.width
+        val contentHeight = contentWidth / videoAspect
+        val top = (size.height - contentHeight) / 2f
+        Rect(Offset(0f, top), Size(contentWidth, contentHeight))
+    } else {
+        val contentHeight = size.height
+        val contentWidth = contentHeight * videoAspect
+        val left = (size.width - contentWidth) / 2f
+        Rect(Offset(left, 0f), Size(contentWidth, contentHeight))
+    }
 }
 
 private data class VideoInfo(
