@@ -8,6 +8,7 @@ lifecycle = "2.8.7"
 media3 = "1.5.1"
 mlkitObjectDetection = "17.0.2"
 mlkitPoseDetection = "18.0.0-beta5"
+mediapipeTasksVision = "0.10.35"
 
 [libraries]
 androidx-activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activityCompose" }
@@ -26,6 +27,7 @@ media3-transformer = { module = "androidx.media3:media3-transformer", version.re
 media3-ui = { module = "androidx.media3:media3-ui", version.ref = "media3" }
 mlkitDetection = { module = "com.google.mlkit:object-detection", version.ref = "mlkitObjectDetection" }
 mlkitPoseDetection = { module = "com.google.mlkit:pose-detection", version.ref = "mlkitPoseDetection" }
+mediapipe-tasks-vision = { module = "com.google.mediapipe:tasks-vision", version.ref = "mediapipeTasksVision" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

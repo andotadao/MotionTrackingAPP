@@ -47,6 +47,7 @@ dependencies {
     implementation(libs.media3.exoplayer)
     implementation(libs.media3.transformer)
     implementation(libs.media3.ui)
+    implementation(libs.mediapipe.tasks.vision)
     implementation(libs.mlkitDetection)
     implementation(libs.mlkitPoseDetection)
 

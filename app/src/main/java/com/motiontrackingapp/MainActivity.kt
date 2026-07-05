@@ -98,6 +98,7 @@ import com.motiontrackingapp.video.EditorStep
 import com.motiontrackingapp.video.ExportHandle
 import com.motiontrackingapp.video.ExportRequest
 import com.motiontrackingapp.video.Media3DynamicCropExporter
+import com.motiontrackingapp.video.MediaPipePoseTrackingAnalyzer
 import com.motiontrackingapp.video.MotionProject
 import com.motiontrackingapp.video.PoseTrackingAnalyzer
 import com.motiontrackingapp.video.TargetBox
@@ -1397,15 +1398,20 @@ private fun readVideoInfo(context: Context, uri: Uri): VideoInfo {
 
 private suspend fun runTrackingAnalysis(context: Context, project: MotionProject) =
     withContext(Dispatchers.Default) {
+        val mediaPipeResult = MediaPipePoseTrackingAnalyzer().analyze(context, project)
+        if (mediaPipeResult.cropKeyframes.size >= 4) {
+            return@withContext mediaPipeResult
+        }
+
         val poseResult = PoseTrackingAnalyzer().analyze(context, project)
         if (poseResult.cropKeyframes.size >= 4) {
-            poseResult
+            poseResult.copy(warnings = mediaPipeResult.warnings + poseResult.warnings)
         } else {
             val fallback = TemplateTrackingAnalyzer().analyze(context, project)
             if (fallback.cropKeyframes.size > poseResult.cropKeyframes.size) {
-                fallback.copy(warnings = listOf("Pose tracker was sparse; used motion/template fallback.") + fallback.warnings)
+                fallback.copy(warnings = mediaPipeResult.warnings + listOf("Pose tracker was sparse; used motion/template fallback.") + fallback.warnings)
             } else {
-                poseResult
+                poseResult.copy(warnings = mediaPipeResult.warnings + poseResult.warnings)
             }
         }
     }
