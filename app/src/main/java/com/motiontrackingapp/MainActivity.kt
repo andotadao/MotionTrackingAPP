@@ -35,6 +35,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -109,6 +110,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 private val Ink = Color(0xFFD0B8AC)
@@ -434,46 +436,17 @@ private fun FrameTargetScreen(
     }
 
     ScreenColumn {
-        Box(
-            Modifier
-                .weight(1f)
-                .pointerInput(project.aspect) {
-                    detectTapGestures { offset ->
-                        val stagePadding = 8.dp.toPx()
-                        val contentSize = Size(
-                            width = (size.width.toFloat() - stagePadding * 2f).coerceAtLeast(1f),
-                            height = (size.height.toFloat() - stagePadding * 2f).coerceAtLeast(1f)
-                        )
-                        val videoRect = videoContentRect(project, contentSize)
-                        val localX = offset.x - stagePadding - videoRect.left
-                        val localY = offset.y - stagePadding - videoRect.top
-                        val centerX = (localX / videoRect.width).coerceIn(0f, 1f)
-                        val centerY = (localY / videoRect.height).coerceIn(0f, 1f)
-                        val landmark = UserBodyLandmark(
-                            kind = selectedLandmark,
-                            timeMs = playbackPositionMs(project, scrubPosition),
-                            x = centerX,
-                            y = centerY
-                        )
-                        onBodyLandmark(
-                            landmark
-                        )
-                        selectedLandmark = firstMissingBodyLandmarkKind(project.bodyLandmarks + landmark)
-                            ?: nextBodyLandmarkKind(selectedLandmark, project.bodyLandmarks + landmark)
-                    }
-                }
-        ) {
-            VideoStage(
-                project = project,
-                scrubPosition = scrubPosition,
-                autoPlay = false,
-                showCrop = true,
-                showTarget = true,
-                showBodyLandmarks = true,
-                tall = true,
-                modifier = Modifier.fillMaxSize()
-            )
-        }
+        AnchorVideoStage(
+            project = project,
+            scrubPosition = scrubPosition,
+            selectedLandmark = selectedLandmark,
+            onLandmark = { landmark ->
+                onBodyLandmark(landmark)
+                selectedLandmark = firstMissingBodyLandmarkKind(project.bodyLandmarks + landmark)
+                    ?: nextBodyLandmarkKind(selectedLandmark, project.bodyLandmarks + landmark)
+            },
+            modifier = Modifier.weight(1f)
+        )
         CompactControlDock {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 AspectSelector(
@@ -545,6 +518,115 @@ private fun BodyLandmarkSelector(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun AnchorVideoStage(
+    project: MotionProject,
+    scrubPosition: Float,
+    selectedLandmark: BodyLandmarkKind,
+    onLandmark: (UserBodyLandmark) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val sourceUri = project.sourceUri
+    val playbackPositionMs = playbackPositionMs(project, scrubPosition)
+    var stageSize by remember { mutableStateOf(IntSize.Zero) }
+    val stageSizePx = Size(stageSize.width.toFloat(), stageSize.height.toFloat())
+    val videoRect = if (stageSize.width > 0 && stageSize.height > 0) {
+        videoContentRect(project, stageSizePx)
+    } else {
+        Rect(Offset.Zero, Size.Zero)
+    }
+
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .aspectRatio(sourceAspectRatio(project))
+            .clip(RoundedCornerShape(12.dp))
+            .background(Graphite)
+            .border(1.dp, Ink.copy(alpha = 0.18f), RoundedCornerShape(12.dp))
+            .onSizeChanged { stageSize = it }
+    ) {
+        if (sourceUri != null) {
+            RealVideoSurface(
+                uri = sourceUri,
+                positionMs = playbackPositionMs,
+                autoPlay = false,
+                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+        Canvas(Modifier.fillMaxSize()) {
+            if (sourceUri != null) {
+                drawRoundRect(
+                    color = Ink.copy(alpha = 0.08f),
+                    topLeft = videoRect.topLeft,
+                    size = videoRect.size,
+                    cornerRadius = CornerRadius(20f, 20f)
+                )
+            }
+
+            val activeCrop = interpolatedCropKeyframe(project, playbackPositionMs)
+            val crop = cropRectFor(
+                project.copy(
+                    cropCenterX = activeCrop.centerX,
+                    cropCenterY = activeCrop.centerY,
+                    cropScale = activeCrop.scale
+                ),
+                videoRect.size
+            )
+            val cropTopLeft = Offset(videoRect.left + crop.left, videoRect.top + crop.top)
+            drawRoundRect(Ink.copy(alpha = 0.16f), topLeft = cropTopLeft, size = crop.size, cornerRadius = CornerRadius(18f, 18f))
+            drawRoundRect(Cyan, topLeft = cropTopLeft, size = crop.size, cornerRadius = CornerRadius(18f, 18f), style = Stroke(width = 4.5f))
+
+            project.targetBox?.let { target ->
+                drawRoundRect(
+                    Coral,
+                    topLeft = Offset(videoRect.left + videoRect.width * target.x, videoRect.top + videoRect.height * target.y),
+                    size = Size(videoRect.width * target.width, videoRect.height * target.height),
+                    cornerRadius = CornerRadius(14f, 14f),
+                    style = Stroke(width = 4f)
+                )
+            }
+
+            project.bodyLandmarks.forEach { landmark ->
+                val center = Offset(
+                    videoRect.left + videoRect.width * landmark.x,
+                    videoRect.top + videoRect.height * landmark.y
+                )
+                drawCircle(PureWhite.copy(alpha = 0.92f), radius = 13f, center = center)
+                drawCircle(bodyLandmarkColor(landmark.kind), radius = 9f, center = center)
+            }
+        }
+        Box(
+            modifier = Modifier
+                .offset {
+                    IntOffset(
+                        videoRect.left.roundToInt(),
+                        videoRect.top.roundToInt()
+                    )
+                }
+                .width(with(androidx.compose.ui.platform.LocalDensity.current) { videoRect.width.toDp() })
+                .height(with(androidx.compose.ui.platform.LocalDensity.current) { videoRect.height.toDp() })
+                .pointerInput(selectedLandmark, playbackPositionMs, videoRect) {
+                    detectTapGestures { offset ->
+                        val landmark = UserBodyLandmark(
+                            kind = selectedLandmark,
+                            timeMs = playbackPositionMs,
+                            x = (offset.x / videoRect.width.coerceAtLeast(1f)).coerceIn(0f, 1f),
+                            y = (offset.y / videoRect.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        )
+                        onLandmark(landmark)
+                    }
+                }
+        )
+        VideoStatusBadge(
+            text = "다음 점: ${bodyLandmarkLabel(selectedLandmark)}",
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(10.dp)
+        )
     }
 }
 
