@@ -3,6 +3,7 @@ package com.motiontrackingapp.video
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
+import android.os.Build
 import com.google.mediapipe.framework.image.BitmapImageBuilder
 import com.google.mediapipe.tasks.core.BaseOptions
 import com.google.mediapipe.tasks.vision.core.RunningMode
@@ -17,6 +18,9 @@ import kotlin.math.sqrt
 
 class MediaPipePoseTrackingAnalyzer {
     fun analyze(context: Context, project: MotionProject): TrackingResult {
+        if (!isSupportedRuntime()) {
+            return TrackingResult(emptyList(), listOf("MediaPipe skipped on this emulator/runtime; using fallback tracker."))
+        }
         val sourceUri = project.sourceUri ?: return TrackingResult(emptyList(), listOf("No source video."))
         val trimStart = project.trimStartMs
         val trimEnd = if (project.trimEndMs > trimStart) project.trimEndMs else project.durationMs
@@ -52,6 +56,7 @@ class MediaPipePoseTrackingAnalyzer {
     }
 
     fun findBestGuideFrame(context: Context, project: MotionProject): Long? {
+        if (!isSupportedRuntime()) return null
         val sourceUri = project.sourceUri ?: return null
         val trimStart = project.trimStartMs
         val trimEnd = if (project.trimEndMs > trimStart) project.trimEndMs else project.durationMs
@@ -417,5 +422,22 @@ class MediaPipePoseTrackingAnalyzer {
 
     private companion object {
         const val OCCLUSION_VISIBILITY = 0.34f
+
+        fun isSupportedRuntime(): Boolean {
+            val abis = Build.SUPPORTED_ABIS.joinToString(",").lowercase()
+            val fingerprint = Build.FINGERPRINT.lowercase()
+            val model = Build.MODEL.lowercase()
+            val product = Build.PRODUCT.lowercase()
+            val manufacturer = Build.MANUFACTURER.lowercase()
+            val isEmulator = fingerprint.contains("generic") ||
+                fingerprint.contains("emulator") ||
+                model.contains("sdk") ||
+                model.contains("emulator") ||
+                product.contains("sdk") ||
+                product.contains("emulator") ||
+                manufacturer.contains("genymotion")
+            val isArm64 = abis.contains("arm64-v8a")
+            return isArm64 && !isEmulator
+        }
     }
 }
