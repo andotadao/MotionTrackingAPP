@@ -157,6 +157,123 @@ class PoseTrackingAnalyzer {
         targetHint: Pair<Float, Float>?,
         landmarkGuidance: LandmarkGuidance?
     ): List<TrackPoint> {
+        val landmarkSeed = landmarkGuidance?.anchors?.firstOrNull()
+        if (landmarkSeed != null) {
+            val forward = traceFromAnchor(
+                samples = samples
+                    .filter { it.timeMs >= landmarkSeed.timeMs - 260L }
+                    .sortedBy { it.timeMs },
+                project = project,
+                seedAnchor = landmarkSeed,
+                manualAnchors = manualAnchors,
+                targetHint = targetHint,
+                landmarkGuidance = landmarkGuidance
+            )
+            val backward = traceFromAnchor(
+                samples = samples
+                    .filter { it.timeMs <= landmarkSeed.timeMs + 260L }
+                    .sortedByDescending { it.timeMs },
+                project = project,
+                seedAnchor = landmarkSeed,
+                manualAnchors = manualAnchors,
+                targetHint = targetHint,
+                landmarkGuidance = landmarkGuidance
+            )
+            return (backward + forward)
+                .distinctBy { it.keyframe.timeMs }
+                .sortedBy { it.keyframe.timeMs }
+        }
+
+        return traceFromStart(samples, project, manualAnchors, targetHint)
+    }
+
+    private fun traceFromAnchor(
+        samples: List<PoseSample>,
+        project: MotionProject,
+        seedAnchor: CropKeyframe,
+        manualAnchors: List<CropKeyframe>,
+        targetHint: Pair<Float, Float>?,
+        landmarkGuidance: LandmarkGuidance?
+    ): List<TrackPoint> {
+        val rawKeyframes = mutableListOf(
+            TrackPoint(
+                keyframe = seedAnchor.copy(scale = project.cropScale),
+                score = 1f,
+                measured = true
+            )
+        )
+        var state = MotionState(
+            centerX = seedAnchor.centerX,
+            centerY = seedAnchor.centerY,
+            velocityX = 0f,
+            velocityY = 0f,
+            scale = project.cropScale
+        )
+        var missedFrames = 0
+
+        samples.forEach { sample ->
+            if (abs(sample.timeMs - seedAnchor.timeMs) <= 260L) return@forEach
+
+            val exactAnchor = manualAnchors
+                .filterNot { abs(it.timeMs - seedAnchor.timeMs) <= 260L }
+                .firstOrNull { abs(it.timeMs - sample.timeMs) <= 260L }
+            if (exactAnchor != null) {
+                state = state.copy(
+                    centerX = exactAnchor.centerX,
+                    centerY = exactAnchor.centerY,
+                    velocityX = 0f,
+                    velocityY = 0f
+                )
+                rawKeyframes += TrackPoint(
+                    keyframe = exactAnchor.copy(scale = project.cropScale),
+                    score = 1f,
+                    measured = true
+                )
+                missedFrames = 0
+                return@forEach
+            }
+
+            val detection = sample.detection
+            val useStaticGuidance = if (abs(sample.timeMs - seedAnchor.timeMs) <= 1_600L) landmarkGuidance else null
+            val score = detection?.scoreFor(state, rawKeyframes.size <= 1, targetHint, useStaticGuidance) ?: 0f
+            if (detection != null && detection.isPlausibleFor(state, rawKeyframes.size <= 1, targetHint, useStaticGuidance, score)) {
+                val corrected = state.corrected(detection, score)
+                state = corrected
+                rawKeyframes += TrackPoint(
+                    keyframe = CropKeyframe(
+                        timeMs = sample.timeMs,
+                        centerX = corrected.centerX,
+                        centerY = corrected.centerY,
+                        scale = project.cropScale
+                    ),
+                    score = score,
+                    measured = true
+                )
+                missedFrames = 0
+            } else if (missedFrames < 2) {
+                state = state.predicted()
+                rawKeyframes += TrackPoint(
+                    keyframe = CropKeyframe(
+                        timeMs = sample.timeMs,
+                        centerX = state.centerX,
+                        centerY = state.centerY,
+                        scale = project.cropScale
+                    ),
+                    score = 0.18f,
+                    measured = false
+                )
+                missedFrames += 1
+            }
+        }
+        return rawKeyframes
+    }
+
+    private fun traceFromStart(
+        samples: List<PoseSample>,
+        project: MotionProject,
+        manualAnchors: List<CropKeyframe>,
+        targetHint: Pair<Float, Float>?
+    ): List<TrackPoint> {
         val rawKeyframes = mutableListOf<TrackPoint>()
         val firstAnchor = manualAnchors.firstOrNull()
         var state = MotionState(
@@ -192,8 +309,8 @@ class PoseTrackingAnalyzer {
             }
 
             val detection = sample.detection
-            val score = detection?.scoreFor(state, rawKeyframes.isEmpty(), targetHint, landmarkGuidance) ?: 0f
-            if (detection != null && detection.isPlausibleFor(state, rawKeyframes.isEmpty(), targetHint, landmarkGuidance, score)) {
+            val score = detection?.scoreFor(state, rawKeyframes.isEmpty(), targetHint, null) ?: 0f
+            if (detection != null && detection.isPlausibleFor(state, rawKeyframes.isEmpty(), targetHint, null, score)) {
                 val corrected = state.corrected(detection, score)
                 state = corrected
                 rawKeyframes += TrackPoint(

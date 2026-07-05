@@ -584,11 +584,11 @@ private fun AnalyzeScreen(
     onComplete: (List<CropKeyframe>, List<String>) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    var progress by remember(project.sourceUri, project.targetBox, project.targetTimeMs) { mutableFloatStateOf(0.08f) }
+    var progress by remember(project.sourceUri, project.targetBox, project.targetTimeMs, project.bodyLandmarks) { mutableFloatStateOf(0.08f) }
     val isRefineAnalysis = project.manualKeyframes.isNotEmpty() && project.keyframes.isNotEmpty()
-    var failed by remember(project.sourceUri, project.targetBox, project.targetTimeMs) { mutableStateOf(false) }
-    var analyzing by remember(project.sourceUri, project.targetBox, project.targetTimeMs) { mutableStateOf(false) }
-    var retryCount by remember(project.sourceUri, project.targetBox, project.targetTimeMs) { mutableLongStateOf(0L) }
+    var failed by remember(project.sourceUri, project.targetBox, project.targetTimeMs, project.bodyLandmarks) { mutableStateOf(false) }
+    var analyzing by remember(project.sourceUri, project.targetBox, project.targetTimeMs, project.bodyLandmarks) { mutableStateOf(false) }
+    var retryCount by remember(project.sourceUri, project.targetBox, project.targetTimeMs, project.bodyLandmarks) { mutableLongStateOf(0L) }
 
     LaunchedEffect(analyzing, retryCount) {
         while (analyzing && !failed) {
@@ -597,7 +597,7 @@ private fun AnalyzeScreen(
         }
     }
 
-    LaunchedEffect(project.sourceUri, project.targetBox, project.targetTimeMs, project.trimStartMs, project.trimEndMs, project.cropScale, retryCount) {
+    LaunchedEffect(project.sourceUri, project.targetBox, project.targetTimeMs, project.bodyLandmarks, project.trimStartMs, project.trimEndMs, project.cropScale, retryCount) {
         failed = false
         analyzing = true
         progress = 0.18f
@@ -652,6 +652,7 @@ private fun PreviewScreen(
     onRefine: () -> Unit
 ) {
     var seekToken by remember(project.sourceUri, project.keyframes) { mutableLongStateOf(0L) }
+    var showMotionGraph by remember(project.sourceUri, project.keyframes) { mutableStateOf(false) }
     fun seekFromUser(nextScrub: Float) {
         onScrub(nextScrub)
         seekToken += 1L
@@ -663,6 +664,7 @@ private fun PreviewScreen(
             scrubPosition = scrubPosition,
             modifier = Modifier.weight(1f),
             seekToken = seekToken,
+            showMotionGraph = showMotionGraph,
             onPlaybackPosition = { positionMs ->
                 val start = project.trimStartMs
                 val end = effectiveTrimEndMs(project)
@@ -674,6 +676,11 @@ private fun PreviewScreen(
         ToolDock {
             Timeline(project, scrubPosition, onScrub = ::seekFromUser, showTrim = false, compact = true)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                SecondaryButton(
+                    if (showMotionGraph) "Hide Graph" else "Motion Graph",
+                    { showMotionGraph = !showMotionGraph },
+                    Modifier.weight(1f)
+                )
                 SecondaryButton("Refine", onRefine, Modifier.weight(1f))
                 PrimaryButton("Export", onExport, Modifier.weight(1f))
             }
@@ -1063,6 +1070,7 @@ private fun OutputPreviewStage(
     scrubPosition: Float,
     modifier: Modifier = Modifier,
     seekToken: Long = 0L,
+    showMotionGraph: Boolean = false,
     onPlaybackPosition: (Long) -> Unit = {}
 ) {
     val sourceUri = project.sourceUri
@@ -1143,7 +1151,107 @@ private fun OutputPreviewStage(
                     .align(Alignment.BottomStart)
                     .padding(14.dp)
             )
+            if (showMotionGraph) {
+                CropMotionGraphOverlay(
+                    project = project,
+                    currentTimeMs = previewClockMs,
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .padding(12.dp)
+                        .fillMaxWidth()
+                        .height(112.dp)
+                )
+            }
         }
+    }
+}
+
+@Composable
+private fun CropMotionGraphOverlay(
+    project: MotionProject,
+    currentTimeMs: Long,
+    modifier: Modifier = Modifier
+) {
+    val keyframes = project.keyframes.sortedBy { it.timeMs }
+    if (keyframes.size < 2) return
+
+    Box(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .background(PureWhite.copy(alpha = 0.84f))
+            .border(1.dp, Ink.copy(alpha = 0.28f), RoundedCornerShape(12.dp))
+            .padding(10.dp)
+    ) {
+        Canvas(Modifier.fillMaxSize()) {
+            val start = project.trimStartMs
+            val end = effectiveTrimEndMs(project)
+            val duration = (end - start).coerceAtLeast(1L).toFloat()
+            val graphTop = 10f
+            val graphBottom = size.height - 16f
+            val graphHeight = (graphBottom - graphTop).coerceAtLeast(1f)
+
+            repeat(4) { index ->
+                val y = graphTop + graphHeight * index / 3f
+                drawLine(
+                    color = Ink.copy(alpha = 0.16f),
+                    start = Offset(0f, y),
+                    end = Offset(size.width, y),
+                    strokeWidth = 1.5f
+                )
+            }
+
+            fun pointFor(keyframe: CropKeyframe, value: Float): Offset {
+                val x = ((keyframe.timeMs - start).toFloat() / duration).coerceIn(0f, 1f) * size.width
+                val y = graphBottom - value.coerceIn(0f, 1f) * graphHeight
+                return Offset(x, y)
+            }
+
+            keyframes.zipWithNext().forEach { (previous, next) ->
+                drawLine(
+                    color = Color(0xFF7D4F42).copy(alpha = 0.86f),
+                    start = pointFor(previous, previous.centerX),
+                    end = pointFor(next, next.centerX),
+                    strokeWidth = 4f,
+                    cap = StrokeCap.Round
+                )
+                drawLine(
+                    color = Color(0xFF6D6875).copy(alpha = 0.86f),
+                    start = pointFor(previous, previous.centerY),
+                    end = pointFor(next, next.centerY),
+                    strokeWidth = 4f,
+                    cap = StrokeCap.Round
+                )
+            }
+
+            val playheadX = ((currentTimeMs - start).toFloat() / duration).coerceIn(0f, 1f) * size.width
+            drawLine(
+                color = Coral,
+                start = Offset(playheadX, 0f),
+                end = Offset(playheadX, size.height),
+                strokeWidth = 3f,
+                cap = StrokeCap.Round
+            )
+        }
+        Row(
+            modifier = Modifier.align(Alignment.BottomStart),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GraphLegend("X", Color(0xFF7D4F42))
+            GraphLegend("Y", Color(0xFF6D6875))
+        }
+    }
+}
+
+@Composable
+private fun GraphLegend(label: String, color: Color) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        Box(
+            Modifier
+                .size(8.dp)
+                .clip(RoundedCornerShape(99.dp))
+                .background(color)
+        )
+        Text(label, color = Ink, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Black)
     }
 }
 
