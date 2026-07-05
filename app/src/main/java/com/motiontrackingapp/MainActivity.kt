@@ -93,6 +93,7 @@ import androidx.media3.ui.PlayerView
 import com.motiontrackingapp.ui.MotionTrackTheme
 import com.motiontrackingapp.video.CropAspect
 import com.motiontrackingapp.video.CropKeyframe
+import com.motiontrackingapp.video.BodyLandmarkKind
 import com.motiontrackingapp.video.EditorStep
 import com.motiontrackingapp.video.ExportHandle
 import com.motiontrackingapp.video.ExportRequest
@@ -101,6 +102,7 @@ import com.motiontrackingapp.video.MotionProject
 import com.motiontrackingapp.video.PoseTrackingAnalyzer
 import com.motiontrackingapp.video.TargetBox
 import com.motiontrackingapp.video.TemplateTrackingAnalyzer
+import com.motiontrackingapp.video.UserBodyLandmark
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -227,10 +229,14 @@ private fun MotionTrackApp() {
                             onScrub = { scrubPosition = it },
                             onAspectChange = { project = project.copy(aspect = it) },
                             onCropScaleChange = { project = project.copy(cropScale = it) },
-                            onTarget = {
+                            onBodyLandmark = { landmark ->
+                                val nextLandmarks = project.bodyLandmarks
+                                    .filterNot { it.kind == landmark.kind }
+                                    .plus(landmark)
                                 project = project.copy(
-                                    targetBox = it,
-                                    targetTimeMs = playbackPositionMs(project, scrubPosition)
+                                    bodyLandmarks = nextLandmarks,
+                                    targetBox = nextLandmarks.toTargetBox() ?: project.targetBox,
+                                    targetTimeMs = landmark.timeMs
                                 )
                             },
                             onBack = { project = project.copy(step = EditorStep.Trim) },
@@ -411,10 +417,12 @@ private fun FrameTargetScreen(
     onScrub: (Float) -> Unit,
     onAspectChange: (CropAspect) -> Unit,
     onCropScaleChange: (Float) -> Unit,
-    onTarget: (TargetBox) -> Unit,
+    onBodyLandmark: (UserBodyLandmark) -> Unit,
     onBack: () -> Unit,
     onNext: () -> Unit
 ) {
+    var selectedLandmark by remember(project.sourceUri) { mutableStateOf(BodyLandmarkKind.Face) }
+
     LaunchedEffect(project.sourceUri, project.trimStartMs, project.trimEndMs) {
         onScrub(0f)
     }
@@ -427,18 +435,18 @@ private fun FrameTargetScreen(
                     detectTapGestures { offset ->
                         val width = size.width.toFloat().coerceAtLeast(1f)
                         val height = size.height.toFloat().coerceAtLeast(1f)
-                        val targetWidth = 0.24f
-                        val targetHeight = 0.34f
                         val centerX = (offset.x / width).coerceIn(0f, 1f)
                         val centerY = (offset.y / height).coerceIn(0f, 1f)
-                        onTarget(
-                            TargetBox(
-                                x = (centerX - targetWidth / 2f).coerceIn(0f, 1f - targetWidth),
-                                y = (centerY - targetHeight / 2f).coerceIn(0f, 1f - targetHeight),
-                                width = targetWidth,
-                                height = targetHeight
+                        onBodyLandmark(
+                            UserBodyLandmark(
+                                kind = selectedLandmark,
+                                timeMs = playbackPositionMs(project, scrubPosition),
+                                x = centerX,
+                                y = centerY
                             )
                         )
+                        selectedLandmark = nextBodyLandmarkKind(selectedLandmark, project.bodyLandmarks)
+
                     }
                 }
         ) {
@@ -448,6 +456,7 @@ private fun FrameTargetScreen(
                 autoPlay = false,
                 showCrop = true,
                 showTarget = true,
+                showBodyLandmarks = true,
                 tall = true,
                 modifier = Modifier.fillMaxSize()
             )
@@ -459,8 +468,13 @@ private fun FrameTargetScreen(
                     .padding(end = 12.dp)
             )
         }
-        ControlDock("Frame & Target", "크롭 사이즈를 정하고 원하는 대상을 탭 해주세요") {
+        ControlDock("Frame & Target", "크롭 사이즈를 정하고 얼굴, 몸통, 양손, 양발을 탭 해주세요") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                BodyLandmarkSelector(
+                    selected = selectedLandmark,
+                    landmarks = project.bodyLandmarks,
+                    onSelect = { selectedLandmark = it }
+                )
                 SliderLabelDark("Crop size", "${(project.cropScale * 100).roundToLong()}%")
                 Slider(
                     value = project.cropScale,
@@ -474,6 +488,94 @@ private fun FrameTargetScreen(
         }
     }
 }
+
+@Composable
+private fun BodyLandmarkSelector(
+    selected: BodyLandmarkKind,
+    landmarks: List<UserBodyLandmark>,
+    onSelect: (BodyLandmarkKind) -> Unit
+) {
+    val completed = landmarks.map { it.kind }.toSet()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BodyLandmarkKind.values().toList().chunked(3).forEach { rowKinds ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                rowKinds.forEach { kind ->
+                    val isSelected = selected == kind
+                    val isDone = kind in completed
+                    Button(
+                        onClick = { onSelect(kind) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(34.dp),
+                        shape = RoundedCornerShape(99.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = when {
+                                isSelected -> Ink
+                                isDone -> bodyLandmarkColor(kind).copy(alpha = 0.30f)
+                                else -> PureWhite.copy(alpha = 0.74f)
+                            },
+                            contentColor = if (isSelected) PureWhite else Ink
+                        ),
+                        contentPadding = ButtonDefaults.ContentPadding
+                    ) {
+                        Text(
+                            text = "${bodyLandmarkLabel(kind)}${if (isDone) " ✓" else ""}",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Black,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun nextBodyLandmarkKind(
+    current: BodyLandmarkKind,
+    existing: List<UserBodyLandmark>
+): BodyLandmarkKind {
+    val sequence = BodyLandmarkKind.values().toList()
+    val completed = existing.map { it.kind }.toMutableSet().apply { add(current) }
+    return sequence.firstOrNull { it !in completed }
+        ?: sequence[(sequence.indexOf(current).coerceAtLeast(0) + 1) % sequence.size]
+}
+
+private fun List<UserBodyLandmark>.toTargetBox(): TargetBox? {
+    val valid = filter { it.x in 0f..1f && it.y in 0f..1f }
+    if (valid.size < 3) return null
+    val minX = valid.minOf { it.x }
+    val maxX = valid.maxOf { it.x }
+    val minY = valid.minOf { it.y }
+    val maxY = valid.maxOf { it.y }
+    val paddingX = ((maxX - minX) * 0.25f).coerceIn(0.04f, 0.14f)
+    val paddingY = ((maxY - minY) * 0.20f).coerceIn(0.05f, 0.16f)
+    val left = (minX - paddingX).coerceIn(0f, 1f)
+    val top = (minY - paddingY).coerceIn(0f, 1f)
+    val right = (maxX + paddingX).coerceIn(left + 0.08f, 1f)
+    val bottom = (maxY + paddingY).coerceIn(top + 0.12f, 1f)
+    return TargetBox(left, top, right - left, bottom - top)
+}
+
+private fun bodyLandmarkLabel(kind: BodyLandmarkKind): String =
+    when (kind) {
+        BodyLandmarkKind.Face -> "얼굴"
+        BodyLandmarkKind.Torso -> "몸통"
+        BodyLandmarkKind.LeftHand -> "왼손"
+        BodyLandmarkKind.RightHand -> "오른손"
+        BodyLandmarkKind.LeftFoot -> "왼발"
+        BodyLandmarkKind.RightFoot -> "오른발"
+    }
+
+private fun bodyLandmarkColor(kind: BodyLandmarkKind): Color =
+    when (kind) {
+        BodyLandmarkKind.Face -> Color(0xFF7D4F42)
+        BodyLandmarkKind.Torso -> Color(0xFFB3745A)
+        BodyLandmarkKind.LeftHand -> Color(0xFFCB997E)
+        BodyLandmarkKind.RightHand -> Color(0xFFE29578)
+        BodyLandmarkKind.LeftFoot -> Color(0xFFA98467)
+        BodyLandmarkKind.RightFoot -> Color(0xFF6D6875)
+    }
 
 @Composable
 private fun AnalyzeScreen(
@@ -836,6 +938,7 @@ private fun VideoStage(
     showTrim: Boolean = false,
     showCrop: Boolean = false,
     showTarget: Boolean = false,
+    showBodyLandmarks: Boolean = false,
     tall: Boolean = false,
     fixedHeight: Dp? = null,
     fillContainer: Boolean = false,
@@ -924,14 +1027,22 @@ private fun VideoStage(
                 drawRoundRect(Cyan, topLeft = crop.topLeft, size = crop.size, cornerRadius = CornerRadius(18f, 18f), style = Stroke(width = 4.5f))
             }
             if (showTarget) {
-                val target = project.targetBox ?: TargetBox(0.37f, 0.2f, 0.26f, 0.52f)
-                drawRoundRect(
-                    Coral,
-                    topLeft = Offset(w * target.x, h * target.y),
-                    size = Size(w * target.width, h * target.height),
-                    cornerRadius = CornerRadius(14f, 14f),
-                    style = Stroke(width = 4f)
-                )
+                project.targetBox?.let { target ->
+                    drawRoundRect(
+                        Coral,
+                        topLeft = Offset(w * target.x, h * target.y),
+                        size = Size(w * target.width, h * target.height),
+                        cornerRadius = CornerRadius(14f, 14f),
+                        style = Stroke(width = 4f)
+                    )
+                }
+            }
+            if (showBodyLandmarks && project.bodyLandmarks.isNotEmpty()) {
+                project.bodyLandmarks.forEach { landmark ->
+                    val center = Offset(w * landmark.x, h * landmark.y)
+                    drawCircle(PureWhite.copy(alpha = 0.90f), radius = 12f, center = center)
+                    drawCircle(bodyLandmarkColor(landmark.kind), radius = 8f, center = center)
+                }
             }
             if (autoPlay) {
                 drawLine(Gold, Offset(w * 0.23f, h * 0.66f), Offset(w * 0.76f, h * 0.52f), 6f, StrokeCap.Round)

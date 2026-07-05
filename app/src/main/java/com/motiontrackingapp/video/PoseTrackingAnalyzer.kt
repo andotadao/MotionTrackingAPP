@@ -39,7 +39,7 @@ class PoseTrackingAnalyzer {
                 )
             }
             val landmarkGuidance = project.landmarkGuidance(trimStart, trimEnd)
-            val manualAnchors = (project.manualKeyframes + listOfNotNull(userTargetAnchor, landmarkGuidance?.anchor))
+            val manualAnchors = (project.manualKeyframes + (landmarkGuidance?.anchors.orEmpty()) + listOfNotNull(userTargetAnchor))
                 .distinctBy { it.timeMs }
                 .sortedBy { it.timeMs }
             val sampleTimes = (sampleTimes(trimStart, trimEnd) + manualAnchors.map { it.timeMs })
@@ -48,11 +48,11 @@ class PoseTrackingAnalyzer {
             val targetHint = landmarkGuidance?.center ?: project.targetBox?.let { it.x + it.width / 2f to it.y + it.height / 2f }
 
             val firstPassSamples = detectSamples(retriever, detector, sampleTimes)
-            val firstPassTrack = buildTrack(firstPassSamples, project, manualAnchors, targetHint)
+            val firstPassTrack = buildTrack(firstPassSamples, project, manualAnchors, targetHint, landmarkGuidance)
             val adaptiveTimes = adaptiveSampleTimes(firstPassTrack, sampleTimes, trimStart, trimEnd)
             val adaptiveSamples = detectSamples(retriever, detector, adaptiveTimes)
             val allSamples = (firstPassSamples + adaptiveSamples).distinctBy { it.timeMs }.sortedBy { it.timeMs }
-            val rawTrack = buildTrack(allSamples, project, manualAnchors, targetHint)
+            val rawTrack = buildTrack(allSamples, project, manualAnchors, targetHint, landmarkGuidance)
 
             val smoothedKeyframes = smoothKeyframes(rawTrack)
             val keyframes = simplifyKeyframes(smoothedKeyframes, manualAnchors)
@@ -63,7 +63,7 @@ class PoseTrackingAnalyzer {
                     if (smoothedKeyframes.size > keyframes.size) add("Reduced ${smoothedKeyframes.size - keyframes.size} low-motion keyframes for smoother motion.")
                     if (adaptiveTimes.isNotEmpty()) add("Added ${adaptiveTimes.size} focused samples in uncertain motion sections.")
                     if (userTargetAnchor != null) add("Used selected target as an analysis anchor.")
-                    if (landmarkGuidance != null) add("Used ${landmarkGuidance.count} body landmark points as a tracking anchor.")
+                    if (landmarkGuidance != null) add("Used ${landmarkGuidance.count} body landmark points as a guided tracking model.")
                     if (project.manualKeyframes.isNotEmpty()) add("Applied ${project.manualKeyframes.size} manual refine anchors.")
                     if (keyframes.size < 6) add("Pose detection was sparse. Trim closer to the climbing section or select a larger visible person.")
                 }
@@ -85,8 +85,8 @@ class PoseTrackingAnalyzer {
             .filter { it.timeMs in trimStartMs..trimEndMs }
         if (valid.size < 3) return null
 
-        val centerX = valid.map { it.x }.average().toFloat().coerceIn(0f, 1f)
-        val centerY = valid.map { it.y }.average().toFloat().coerceIn(0f, 1f)
+        val centerX = valid.weightedBodyCenterX().coerceIn(0f, 1f)
+        val centerY = valid.weightedBodyCenterY().coerceIn(0f, 1f)
         val minX = valid.minOf { it.x }
         val maxX = valid.maxOf { it.x }
         val minY = valid.minOf { it.y }
@@ -102,14 +102,40 @@ class PoseTrackingAnalyzer {
 
         return LandmarkGuidance(
             center = centerX to centerY,
+            bounds = LandmarkBounds(
+                left = minX,
+                top = minY,
+                right = maxX,
+                bottom = maxY
+            ).expanded(0.18f),
             count = valid.size,
-            anchor = CropKeyframe(
-                timeMs = anchorTime.coerceIn(trimStartMs, trimEndMs),
-                centerX = centerX,
-                centerY = centerY,
-                scale = anchorScale
+            anchors = listOf(
+                CropKeyframe(
+                    timeMs = anchorTime.coerceIn(trimStartMs, trimEndMs),
+                    centerX = centerX,
+                    centerY = centerY,
+                    scale = anchorScale
+                )
             )
         )
+    }
+
+    private fun List<UserBodyLandmark>.weightedBodyCenterX(): Float {
+        val torso = firstOrNull { it.kind == BodyLandmarkKind.Torso }
+        val face = firstOrNull { it.kind == BodyLandmarkKind.Face }
+        if (torso != null && face != null) {
+            return torso.x * 0.62f + face.x * 0.38f
+        }
+        return map { it.x }.average().toFloat()
+    }
+
+    private fun List<UserBodyLandmark>.weightedBodyCenterY(): Float {
+        val torso = firstOrNull { it.kind == BodyLandmarkKind.Torso }
+        val face = firstOrNull { it.kind == BodyLandmarkKind.Face }
+        if (torso != null && face != null) {
+            return torso.y * 0.66f + face.y * 0.34f
+        }
+        return map { it.y }.average().toFloat()
     }
 
     private suspend fun detectSamples(
@@ -128,7 +154,8 @@ class PoseTrackingAnalyzer {
         samples: List<PoseSample>,
         project: MotionProject,
         manualAnchors: List<CropKeyframe>,
-        targetHint: Pair<Float, Float>?
+        targetHint: Pair<Float, Float>?,
+        landmarkGuidance: LandmarkGuidance?
     ): List<TrackPoint> {
         val rawKeyframes = mutableListOf<TrackPoint>()
         val firstAnchor = manualAnchors.firstOrNull()
@@ -165,8 +192,8 @@ class PoseTrackingAnalyzer {
             }
 
             val detection = sample.detection
-            val score = detection?.scoreFor(state, rawKeyframes.isEmpty(), targetHint) ?: 0f
-            if (detection != null && detection.isPlausibleFor(state, rawKeyframes.isEmpty(), targetHint, score)) {
+            val score = detection?.scoreFor(state, rawKeyframes.isEmpty(), targetHint, landmarkGuidance) ?: 0f
+            if (detection != null && detection.isPlausibleFor(state, rawKeyframes.isEmpty(), targetHint, landmarkGuidance, score)) {
                 val corrected = state.corrected(detection, score)
                 state = corrected
                 rawKeyframes += TrackPoint(
@@ -287,6 +314,7 @@ class PoseTrackingAnalyzer {
         return PoseDetectionBox(
             centerX = ((left + right) / 2f).coerceIn(0f, 1f),
             centerY = ((top + bottom) / 2f).coerceIn(0f, 1f),
+            bounds = LandmarkBounds(left, top, right, bottom),
             width = normalizedWidth.coerceIn(0f, 1f),
             height = normalizedHeight.coerceIn(0f, 1f),
             confidence = reliable.map { it.inFrameLikelihood }.average().toFloat().coerceIn(0f, 1f),
@@ -322,13 +350,19 @@ class PoseTrackingAnalyzer {
         state: MotionState,
         isFirstDetection: Boolean,
         targetHint: Pair<Float, Float>?,
+        landmarkGuidance: LandmarkGuidance?,
         score: Float
     ): Boolean {
-        val minimumScore = if (isFirstDetection) 0.28f else 0.24f
+        val minimumScore = if (landmarkGuidance != null) {
+            if (isFirstDetection) 0.20f else 0.22f
+        } else {
+            if (isFirstDetection) 0.28f else 0.24f
+        }
         if (score < minimumScore) return false
         if (isFirstDetection && targetHint != null) {
             val hintDistance = abs(centerX - targetHint.first) + abs(centerY - targetHint.second)
-            if (hintDistance > 0.58f && score < 0.58f) return false
+            val allowedHintDistance = if (landmarkGuidance != null) 0.74f else 0.58f
+            if (hintDistance > allowedHintDistance && score < 0.58f) return false
         }
         if (!isFirstDetection) {
             val predictedX = (state.centerX + state.velocityX).coerceIn(0f, 1f)
@@ -347,7 +381,8 @@ class PoseTrackingAnalyzer {
     private fun PoseDetectionBox.scoreFor(
         state: MotionState,
         isFirstDetection: Boolean,
-        targetHint: Pair<Float, Float>?
+        targetHint: Pair<Float, Float>?,
+        landmarkGuidance: LandmarkGuidance?
     ): Float {
         val landmarkScore = (landmarkCount / 10f).coerceIn(0f, 1f)
         val sizeScore = ((width * height) * 30f).coerceIn(0f, 1f)
@@ -363,12 +398,28 @@ class PoseTrackingAnalyzer {
             val hintDistance = abs(centerX - hint.first) + abs(centerY - hint.second)
             (1f - hintDistance / 0.70f).coerceIn(0f, 1f)
         } ?: 0.55f
+        val guidanceScore = landmarkGuidance?.let { guidance ->
+            val guidanceDistance = abs(centerX - guidance.center.first) + abs(centerY - guidance.center.second)
+            val centerScore = (1f - guidanceDistance / 0.72f).coerceIn(0f, 1f)
+            val overlapScore = bounds.overlapRatio(guidance.bounds)
+            val sizeRatio = min(width, guidance.bounds.width) / max(width, guidance.bounds.width).coerceAtLeast(0.001f)
+            (centerScore * 0.52f + overlapScore * 0.34f + sizeRatio * 0.14f).coerceIn(0f, 1f)
+        } ?: 0.55f
 
-        return (confidence * 0.38f +
-            landmarkScore * 0.22f +
-            sizeScore * 0.12f +
-            motionScore * 0.18f +
-            hintScore * 0.10f).coerceIn(0f, 1f)
+        return if (landmarkGuidance != null) {
+            (confidence * 0.26f +
+                landmarkScore * 0.16f +
+                sizeScore * 0.08f +
+                motionScore * 0.18f +
+                hintScore * 0.10f +
+                guidanceScore * 0.22f).coerceIn(0f, 1f)
+        } else {
+            (confidence * 0.38f +
+                landmarkScore * 0.22f +
+                sizeScore * 0.12f +
+                motionScore * 0.18f +
+                hintScore * 0.10f).coerceIn(0f, 1f)
+        }
     }
 
     private fun smoothKeyframes(track: List<TrackPoint>): List<CropKeyframe> {
@@ -574,6 +625,7 @@ class PoseTrackingAnalyzer {
     private data class PoseDetectionBox(
         val centerX: Float,
         val centerY: Float,
+        val bounds: LandmarkBounds,
         val width: Float,
         val height: Float,
         val confidence: Float,
@@ -601,9 +653,42 @@ class PoseTrackingAnalyzer {
 
     private data class LandmarkGuidance(
         val center: Pair<Float, Float>,
+        val bounds: LandmarkBounds,
         val count: Int,
-        val anchor: CropKeyframe
+        val anchors: List<CropKeyframe>
     )
+
+    private data class LandmarkBounds(
+        val left: Float,
+        val top: Float,
+        val right: Float,
+        val bottom: Float
+    ) {
+        val width: Float get() = (right - left).coerceAtLeast(0.001f)
+        val height: Float get() = (bottom - top).coerceAtLeast(0.001f)
+
+        fun expanded(ratio: Float): LandmarkBounds {
+            val padX = width * ratio
+            val padY = height * ratio
+            return LandmarkBounds(
+                left = (left - padX).coerceIn(0f, 1f),
+                top = (top - padY).coerceIn(0f, 1f),
+                right = (right + padX).coerceIn(0f, 1f),
+                bottom = (bottom + padY).coerceIn(0f, 1f)
+            )
+        }
+
+        fun overlapRatio(other: LandmarkBounds): Float {
+            val intersectionLeft = max(left, other.left)
+            val intersectionTop = max(top, other.top)
+            val intersectionRight = min(right, other.right)
+            val intersectionBottom = min(bottom, other.bottom)
+            val intersection = (intersectionRight - intersectionLeft).coerceAtLeast(0f) *
+                (intersectionBottom - intersectionTop).coerceAtLeast(0f)
+            val union = width * height + other.width * other.height - intersection
+            return if (union <= 0f) 0f else (intersection / union).coerceIn(0f, 1f)
+        }
+    }
 
     private companion object {
         val bodyLandmarkTypes = setOf(
