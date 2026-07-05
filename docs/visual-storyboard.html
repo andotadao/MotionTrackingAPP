@@ -1,0 +1,1135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MotionTrack Studio Visual Storyboard</title>
+  <style>
+    :root {
+      --ink: #151a1d;
+      --muted: #657174;
+      --paper: #f4f1eb;
+      --panel: #ffffff;
+      --line: #d7dedb;
+      --blue: #006f91;
+      --cyan: #00c2ff;
+      --coral: #ff6b5f;
+      --gold: #ffc857;
+      --dark: #101417;
+      --green: #4dbb7b;
+      --shadow: 0 26px 70px rgba(13, 18, 20, 0.18);
+      --soft-shadow: 0 14px 34px rgba(13, 18, 20, 0.12);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background:
+        linear-gradient(180deg, rgba(16, 20, 23, 0.04), transparent 360px),
+        var(--paper);
+      color: var(--ink);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .page {
+      width: min(1440px, calc(100% - 48px));
+      margin: 0 auto;
+      padding: 40px 0 56px;
+    }
+
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 0.92fr) minmax(360px, 0.78fr);
+      gap: 34px;
+      align-items: center;
+      padding-bottom: 30px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    h1,
+    h2,
+    h3,
+    p {
+      margin: 0;
+    }
+
+    h1 {
+      font-size: clamp(32px, 5vw, 58px);
+      line-height: 1;
+      letter-spacing: 0;
+    }
+
+    .hero p {
+      max-width: 780px;
+      margin-top: 14px;
+      color: var(--muted);
+      font-size: 18px;
+      line-height: 1.55;
+    }
+
+    .hero-copy {
+      display: grid;
+      gap: 22px;
+    }
+
+    .hero-reference {
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.78);
+      border-radius: 18px;
+      background: #151a1d;
+      box-shadow: var(--shadow);
+      position: relative;
+      aspect-ratio: 3 / 2;
+    }
+
+    .hero-reference img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .hero-reference::after {
+      content: "Generated visual direction";
+      position: absolute;
+      left: 14px;
+      bottom: 14px;
+      height: 30px;
+      display: inline-flex;
+      align-items: center;
+      padding: 0 11px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 999px;
+      background: rgba(16, 20, 23, 0.72);
+      color: white;
+      font-size: 12px;
+      font-weight: 800;
+      backdrop-filter: blur(16px);
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      justify-content: flex-start;
+      max-width: 540px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      height: 34px;
+      padding: 0 12px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.74);
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+      box-shadow: 0 6px 18px rgba(13, 18, 20, 0.05);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--cyan);
+    }
+
+    .dot.coral {
+      background: var(--coral);
+    }
+
+    .dot.gold {
+      background: var(--gold);
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(118px, 1fr));
+      gap: 10px;
+      margin: 24px 0 30px;
+    }
+
+    .flow-step {
+      min-height: 64px;
+      padding: 13px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.78);
+      font-size: 13px;
+      color: var(--muted);
+      box-shadow: 0 8px 22px rgba(13, 18, 20, 0.04);
+    }
+
+    .flow-step strong {
+      display: block;
+      margin-top: 3px;
+      color: var(--ink);
+      font-size: 15px;
+    }
+
+    .boards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(330px, 1fr));
+      gap: 22px;
+    }
+
+    .board {
+      min-width: 0;
+    }
+
+    .caption {
+      display: flex;
+      justify-content: space-between;
+      gap: 12px;
+      align-items: flex-end;
+      margin-bottom: 10px;
+    }
+
+    .caption h2 {
+      font-size: 19px;
+      letter-spacing: 0;
+    }
+
+    .caption span {
+      color: var(--muted);
+      font-size: 13px;
+      white-space: nowrap;
+    }
+
+    .phone {
+      width: 100%;
+      max-width: 390px;
+      margin: 0 auto;
+      padding: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.55);
+      border-radius: 32px;
+      background:
+        linear-gradient(145deg, #2a3032, #0f1315 58%, #252b2d);
+      box-shadow: var(--shadow);
+    }
+
+    .screen {
+      min-height: 720px;
+      overflow: hidden;
+      border-radius: 24px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.7), rgba(255, 255, 255, 0.36)),
+        #f5f1ea;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .status {
+      height: 28px;
+      padding: 8px 18px 0;
+      display: flex;
+      justify-content: space-between;
+      color: rgba(21, 26, 29, 0.78);
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 18px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      min-width: 0;
+    }
+
+    .mark {
+      width: 32px;
+      height: 32px;
+      border-radius: 9px;
+      background:
+        linear-gradient(135deg, rgba(0, 194, 255, 0.95), rgba(255, 107, 95, 0.9) 72%, rgba(255, 200, 87, 0.9)),
+        var(--dark);
+      position: relative;
+      flex: 0 0 auto;
+      box-shadow: 0 8px 18px rgba(0, 124, 158, 0.24);
+    }
+
+    .mark::after {
+      content: "";
+      position: absolute;
+      inset: 8px;
+      border: 2px solid white;
+      border-radius: 4px;
+    }
+
+    .brand strong {
+      display: block;
+      font-size: 14px;
+      line-height: 1.1;
+    }
+
+    .brand small {
+      display: block;
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 11px;
+    }
+
+    .icon-button {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border: 1px solid var(--line);
+      border-radius: 50%;
+      background: white;
+      color: var(--ink);
+      font-weight: 800;
+      box-shadow: 0 7px 18px rgba(13, 18, 20, 0.07);
+    }
+
+    .content {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding: 0 18px 18px;
+    }
+
+    .stage {
+      height: 252px;
+      overflow: hidden;
+      border-radius: 12px;
+      background: var(--dark);
+      position: relative;
+      color: white;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: inset 0 0 0 1px rgba(0, 194, 255, 0.04), var(--soft-shadow);
+    }
+
+    .stage.tall {
+      height: 390px;
+    }
+
+    .stage::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(90deg, rgba(255,255,255,0.05) 1px, transparent 1px),
+        linear-gradient(180deg, rgba(255,255,255,0.04) 1px, transparent 1px),
+        radial-gradient(circle at 34% 42%, rgba(255, 255, 255, 0.24) 0 48px, transparent 49px),
+        radial-gradient(circle at 68% 42%, rgba(0, 194, 255, 0.20) 0 62px, transparent 64px),
+        linear-gradient(145deg, rgba(0, 124, 158, 0.38), rgba(255, 107, 95, 0.13));
+      background-size: 28px 28px, 28px 28px, auto, auto, auto;
+    }
+
+    .stage::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 42%;
+      background: linear-gradient(to top, rgba(0, 0, 0, 0.54), transparent);
+    }
+
+    .person {
+      position: absolute;
+      left: 38%;
+      top: 26%;
+      width: 54px;
+      height: 122px;
+      z-index: 2;
+    }
+
+    .person::before {
+      content: "";
+      position: absolute;
+      left: 17px;
+      top: 0;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+    }
+
+    .person::after {
+      content: "";
+      position: absolute;
+      left: 10px;
+      top: 28px;
+      width: 36px;
+      height: 76px;
+      border-radius: 18px 18px 10px 10px;
+      background: rgba(255, 255, 255, 0.78);
+    }
+
+    .object {
+      position: absolute;
+      right: 22%;
+      top: 46%;
+      z-index: 2;
+      width: 46px;
+      height: 36px;
+      border-radius: 8px;
+      background: rgba(255, 200, 87, 0.9);
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.18);
+    }
+
+    .paused,
+    .playing {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      z-index: 3;
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.86);
+      color: var(--ink);
+      font-size: 12px;
+      font-weight: 700;
+      backdrop-filter: blur(14px);
+    }
+
+    .playing {
+      background: rgba(0, 194, 255, 0.92);
+      color: #061014;
+    }
+
+    .crop-frame {
+      position: absolute;
+      z-index: 4;
+      border: 3px solid var(--cyan);
+      background: rgba(0, 194, 255, 0.09);
+      box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.25);
+      border-radius: 10px;
+    }
+
+    .crop-frame.vertical {
+      left: 31%;
+      top: 10%;
+      width: 38%;
+      height: 80%;
+    }
+
+    .crop-frame.square {
+      left: 20%;
+      top: 18%;
+      width: 60%;
+      height: 60%;
+    }
+
+    .target-box {
+      position: absolute;
+      z-index: 5;
+      left: 35%;
+      top: 20%;
+      width: 28%;
+      height: 49%;
+      border: 2px solid var(--coral);
+      border-radius: 8px;
+      box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.16), 0 12px 28px rgba(255, 107, 95, 0.18);
+    }
+
+    .target-box::before {
+      content: "Target";
+      position: absolute;
+      left: -2px;
+      top: -25px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: var(--coral);
+      color: white;
+      font-size: 11px;
+      font-weight: 800;
+    }
+
+    .path {
+      position: absolute;
+      z-index: 3;
+      left: 23%;
+      top: 42%;
+      width: 52%;
+      height: 30%;
+      border-top: 3px dashed var(--gold);
+      transform: rotate(9deg);
+      opacity: 0.95;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.76);
+      padding: 13px;
+      box-shadow: 0 10px 24px rgba(13, 18, 20, 0.06);
+      backdrop-filter: blur(18px);
+    }
+
+    .panel-title {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 9px;
+    }
+
+    .panel-title strong {
+      font-size: 15px;
+    }
+
+    .panel-title span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .import-art {
+      flex: 1;
+      min-height: 312px;
+      display: grid;
+      place-items: center;
+      border: 1px dashed #b7c5c5;
+      border-radius: 16px;
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(255, 255, 255, 0.38)),
+        radial-gradient(circle at 35% 35%, rgba(0, 194, 255, 0.18), transparent 35%),
+        radial-gradient(circle at 72% 60%, rgba(255, 107, 95, 0.16), transparent 34%),
+        linear-gradient(135deg, rgba(16, 20, 23, 0.04), transparent);
+      text-align: center;
+      padding: 24px;
+      box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.62);
+    }
+
+    .upload-symbol {
+      width: 112px;
+      height: 112px;
+      margin: 0 auto 22px;
+      border: 3px solid var(--cyan);
+      border-radius: 24px;
+      position: relative;
+      background: rgba(255, 255, 255, 0.7);
+    }
+
+    .upload-symbol::before {
+      content: "";
+      position: absolute;
+      left: 28px;
+      top: 37px;
+      width: 52px;
+      height: 36px;
+      border-radius: 5px;
+      background: var(--coral);
+      clip-path: polygon(0 0, 68% 0, 100% 50%, 68% 100%, 0 100%);
+    }
+
+    .import-art h3 {
+      font-size: 25px;
+      margin-bottom: 8px;
+    }
+
+    .import-art p {
+      color: var(--muted);
+      line-height: 1.45;
+      font-size: 14px;
+    }
+
+    .button-row {
+      display: flex;
+      gap: 10px;
+      margin-top: auto;
+    }
+
+    .button,
+    .button-secondary {
+      height: 48px;
+      border: 0;
+      border-radius: 9px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0 14px;
+      font-weight: 800;
+      font-size: 14px;
+    }
+
+    .button {
+      flex: 1;
+      background: var(--blue);
+      color: white;
+      box-shadow: 0 14px 28px rgba(0, 111, 145, 0.22);
+    }
+
+    .button-secondary {
+      flex: 1;
+      border: 1px solid var(--line);
+      background: white;
+      color: var(--ink);
+      box-shadow: 0 10px 22px rgba(13, 18, 20, 0.05);
+    }
+
+    .timeline {
+      display: grid;
+      gap: 8px;
+    }
+
+    .track {
+      height: 56px;
+      display: grid;
+      grid-template-columns: repeat(8, 1fr);
+      gap: 4px;
+      position: relative;
+    }
+
+    .thumb {
+      border-radius: 6px;
+      background:
+        linear-gradient(145deg, rgba(0, 194, 255, 0.28), rgba(255, 107, 95, 0.2)),
+        #2b3235;
+    }
+
+    .trim-range {
+      position: absolute;
+      left: 14%;
+      right: 9%;
+      top: -5px;
+      bottom: -5px;
+      border: 3px solid var(--gold);
+      border-radius: 8px;
+      pointer-events: none;
+    }
+
+    .scrubber {
+      position: absolute;
+      top: -10px;
+      bottom: -10px;
+      left: 46%;
+      width: 3px;
+      border-radius: 999px;
+      background: var(--coral);
+    }
+
+    .time-row {
+      display: flex;
+      justify-content: space-between;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .chip {
+      height: 34px;
+      padding: 0 12px;
+      display: inline-flex;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      background: white;
+      color: var(--muted);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    .chip.active {
+      border-color: var(--blue);
+      background: rgba(0, 124, 158, 0.1);
+      color: var(--blue);
+      box-shadow: inset 0 0 0 1px rgba(0, 124, 158, 0.08);
+    }
+
+    .slider {
+      height: 30px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .slider-line {
+      flex: 1;
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--blue) 0 62%, #dfe7e6 62%);
+      position: relative;
+    }
+
+    .slider-line::after {
+      content: "";
+      position: absolute;
+      left: 60%;
+      top: 50%;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: white;
+      border: 3px solid var(--blue);
+      transform: translate(-50%, -50%);
+    }
+
+    .analysis-graphic {
+      flex: 1;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      padding: 20px;
+    }
+
+    .radar {
+      width: 220px;
+      height: 220px;
+      position: relative;
+      border-radius: 50%;
+      background:
+        radial-gradient(circle, transparent 0 32%, rgba(0, 194, 255, 0.1) 33% 34%, transparent 35% 54%, rgba(0, 194, 255, 0.16) 55% 56%, transparent 57%),
+        conic-gradient(from 20deg, rgba(0, 194, 255, 0.62), transparent 35%, transparent);
+      border: 1px solid rgba(0, 194, 255, 0.24);
+      margin: 0 auto 28px;
+    }
+
+    .radar::before,
+    .radar::after {
+      content: "";
+      position: absolute;
+      border-radius: 50%;
+    }
+
+    .radar::before {
+      inset: 79px;
+      background: var(--coral);
+    }
+
+    .radar::after {
+      left: 58%;
+      top: 34%;
+      width: 16px;
+      height: 16px;
+      background: var(--gold);
+    }
+
+    .progress {
+      height: 8px;
+      border-radius: 999px;
+      background: #dfe7e6;
+      overflow: hidden;
+    }
+
+    .progress div {
+      width: 72%;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--blue);
+    }
+
+    .preview-stage {
+      flex: 1;
+      min-height: 452px;
+      border-radius: 8px;
+      background: var(--dark);
+      position: relative;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: var(--soft-shadow);
+    }
+
+    .preview-stage::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 52% 38%, rgba(255, 255, 255, 0.24) 0 54px, transparent 56px),
+        linear-gradient(160deg, rgba(0, 124, 158, 0.34), rgba(255, 107, 95, 0.12));
+    }
+
+    .preview-crop {
+      position: absolute;
+      left: 20%;
+      top: 4%;
+      width: 60%;
+      height: 92%;
+      border: 2px solid rgba(255, 255, 255, 0.7);
+      background: rgba(0, 194, 255, 0.08);
+      z-index: 2;
+    }
+
+    .playhead {
+      position: absolute;
+      left: 18px;
+      right: 18px;
+      bottom: 16px;
+      z-index: 4;
+      height: 5px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.34);
+    }
+
+    .playhead::before {
+      content: "";
+      display: block;
+      width: 42%;
+      height: 100%;
+      border-radius: 999px;
+      background: var(--cyan);
+    }
+
+    .keyframe-strip {
+      height: 76px;
+      position: relative;
+      border-radius: 8px;
+      background: #e6ebea;
+      border: 1px solid var(--line);
+    }
+
+    .keyframe-strip::before {
+      content: "";
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 37px;
+      height: 3px;
+      background: #bdc8c8;
+      border-radius: 999px;
+    }
+
+    .key {
+      position: absolute;
+      top: 29px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: var(--blue);
+      border: 3px solid white;
+      box-shadow: 0 3px 8px rgba(0, 0, 0, 0.14);
+    }
+
+    .key:nth-child(1) { left: 14%; }
+    .key:nth-child(2) { left: 34%; }
+    .key:nth-child(3) { left: 58%; background: var(--coral); }
+    .key:nth-child(4) { left: 79%; }
+
+    .export-card {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      gap: 14px;
+    }
+
+    .setting-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 13px 0;
+      border-bottom: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 700;
+    }
+
+    .setting-row strong {
+      color: var(--ink);
+    }
+
+    .success {
+      display: grid;
+      place-items: center;
+      width: 96px;
+      height: 96px;
+      margin: 0 auto 12px;
+      border-radius: 50%;
+      background: rgba(77, 187, 123, 0.15);
+      color: var(--green);
+      font-size: 54px;
+      font-weight: 900;
+    }
+
+    .note {
+      margin-top: 24px;
+      padding: 18px 20px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.74);
+      color: var(--muted);
+      line-height: 1.6;
+      box-shadow: 0 10px 26px rgba(13, 18, 20, 0.06);
+    }
+
+    @media (max-width: 860px) {
+      .page {
+        width: min(100% - 28px, 460px);
+        padding-top: 28px;
+      }
+
+      .hero {
+        grid-template-columns: 1fr;
+      }
+
+      .legend {
+        justify-content: flex-start;
+      }
+
+      .flow {
+        grid-template-columns: 1fr;
+      }
+
+      .boards {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <section class="hero">
+      <div class="hero-copy">
+        <div>
+        <h1>MotionTrack Studio</h1>
+        <p>사용자가 보게 될 실제 화면 흐름을 기준으로 정리한 7단계 visual storyboard. 이 보드를 확정한 뒤 Compose 화면과 영상 처리 기능을 순서대로 구현한다.</p>
+        </div>
+        <div class="legend" aria-label="Legend">
+          <span class="pill"><span class="dot"></span>Crop frame</span>
+          <span class="pill"><span class="dot coral"></span>Tracking target</span>
+          <span class="pill"><span class="dot gold"></span>Trim / motion path</span>
+        </div>
+      </div>
+      <div class="hero-reference">
+        <img src="assets/premium-ui-reference.png" alt="Generated premium UI reference for MotionTrack Studio">
+      </div>
+    </section>
+
+    <section class="flow" aria-label="Flow">
+      <div class="flow-step">01<strong>Import</strong></div>
+      <div class="flow-step">02<strong>Trim</strong></div>
+      <div class="flow-step">03<strong>Frame & Target</strong></div>
+      <div class="flow-step">04<strong>Analyze</strong></div>
+      <div class="flow-step">05<strong>Auto Preview</strong></div>
+      <div class="flow-step">06<strong>Keyframe Edit</strong></div>
+      <div class="flow-step">07<strong>Export</strong></div>
+    </section>
+
+    <section class="boards">
+      <article class="board">
+        <div class="caption">
+          <h2>01 Import</h2>
+          <span>Video picker entry</span>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status"><span>9:41</span><span>100%</span></div>
+            <div class="topbar">
+              <div class="brand"><span class="mark"></span><div><strong>MotionTrack</strong><small>New project</small></div></div>
+              <div class="icon-button">?</div>
+            </div>
+            <div class="content">
+              <div class="import-art">
+                <div>
+                  <div class="upload-symbol"></div>
+                  <h3>Import a video</h3>
+                  <p>Bring in footage and create a crop that follows a selected subject.</p>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="panel-title"><strong>Recent</strong><span>3 projects</span></div>
+                <div class="track"><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div></div>
+              </div>
+              <div class="button-row"><div class="button">Choose Video</div></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="board">
+        <div class="caption">
+          <h2>02 Trim</h2>
+          <span>Paused scrub</span>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status"><span>9:41</span><span>100%</span></div>
+            <div class="topbar">
+              <div class="brand"><span class="mark"></span><div><strong>Trim</strong><small>00:04 - 00:18</small></div></div>
+              <div class="icon-button">i</div>
+            </div>
+            <div class="content">
+              <div class="stage">
+                <span class="person"></span><span class="object"></span><span class="paused">Paused frame</span>
+              </div>
+              <div class="panel">
+                <div class="panel-title"><strong>Select clip range</strong><span>14.0 sec</span></div>
+                <div class="timeline">
+                  <div class="track">
+                    <div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div><div class="thumb"></div>
+                    <div class="trim-range"></div><div class="scrubber"></div>
+                  </div>
+                  <div class="time-row"><span>00:00</span><span>Scrub to inspect</span><span>00:24</span></div>
+                </div>
+              </div>
+              <div class="button-row"><div class="button-secondary">Back</div><div class="button">Next</div></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="board">
+        <div class="caption">
+          <h2>03 Frame & Target</h2>
+          <span>Crop + target in one</span>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status"><span>9:41</span><span>100%</span></div>
+            <div class="topbar">
+              <div class="brand"><span class="mark"></span><div><strong>Frame & Target</strong><small>Paused selection</small></div></div>
+              <div class="icon-button">↺</div>
+            </div>
+            <div class="content">
+              <div class="stage tall">
+                <span class="person"></span><span class="object"></span><span class="crop-frame vertical"></span><span class="target-box"></span><span class="paused">Tap or drag target</span>
+              </div>
+              <div class="chips">
+                <span class="chip active">9:16</span><span class="chip">1:1</span><span class="chip">4:5</span><span class="chip">16:9</span>
+                <span class="chip active">Person</span><span class="chip">Object</span>
+              </div>
+              <div class="panel">
+                <div class="panel-title"><strong>Crop size</strong><span>Safe margin on</span></div>
+                <div class="slider"><span>Wide</span><span class="slider-line"></span><span>Tight</span></div>
+              </div>
+              <div class="button-row"><div class="button-secondary">Back</div><div class="button">Analyze</div></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="board">
+        <div class="caption">
+          <h2>04 Analyze</h2>
+          <span>Tracking path build</span>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status"><span>9:41</span><span>100%</span></div>
+            <div class="topbar">
+              <div class="brand"><span class="mark"></span><div><strong>Analyze</strong><small>Building crop path</small></div></div>
+              <div class="icon-button">×</div>
+            </div>
+            <div class="content">
+              <div class="analysis-graphic">
+                <div>
+                  <div class="radar"></div>
+                  <h3>Tracking motion</h3>
+                  <p style="margin-top:8px;color:var(--muted);line-height:1.45;">Decoding frames, matching the selected target, and smoothing crop keyframes.</p>
+                </div>
+              </div>
+              <div class="panel">
+                <div class="panel-title"><strong>72%</strong><span>Smoothing crop path</span></div>
+                <div class="progress"><div></div></div>
+              </div>
+              <div class="button-row"><div class="button-secondary">Cancel</div></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="board">
+        <div class="caption">
+          <h2>05 Auto Preview</h2>
+          <span>Only auto-playing screen</span>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status"><span>9:41</span><span>100%</span></div>
+            <div class="topbar">
+              <div class="brand"><span class="mark"></span><div><strong>Preview</strong><small>Auto-playing result</small></div></div>
+              <div class="icon-button">⋯</div>
+            </div>
+            <div class="content">
+              <div class="preview-stage">
+                <span class="preview-crop"></span><span class="person" style="left:43%;top:28%;"></span><span class="path"></span><span class="playing">Playing preview</span><span class="playhead"></span>
+              </div>
+              <div class="button-row"><div class="button-secondary">Refine</div><div class="button">Export</div></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="board">
+        <div class="caption">
+          <h2>06 Keyframe Edit</h2>
+          <span>Paused manual refine</span>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status"><span>9:41</span><span>100%</span></div>
+            <div class="topbar">
+              <div class="brand"><span class="mark"></span><div><strong>Keyframes</strong><small>00:11.2 selected</small></div></div>
+              <div class="icon-button">+</div>
+            </div>
+            <div class="content">
+              <div class="stage tall">
+                <span class="person" style="left:48%;top:25%;"></span><span class="object"></span><span class="crop-frame square"></span><span class="target-box" style="left:46%;top:19%;"></span><span class="paused">Paused frame</span>
+              </div>
+              <div class="keyframe-strip"><span class="key"></span><span class="key"></span><span class="key"></span><span class="key"></span></div>
+              <div class="chips"><span class="chip active">Move</span><span class="chip">Scale</span><span class="chip">Delete key</span><span class="chip">Smooth</span></div>
+              <div class="button-row"><div class="button-secondary">Back</div><div class="button">Preview Again</div></div>
+            </div>
+          </div>
+        </div>
+      </article>
+
+      <article class="board">
+        <div class="caption">
+          <h2>07 Export</h2>
+          <span>Render final MP4</span>
+        </div>
+        <div class="phone">
+          <div class="screen">
+            <div class="status"><span>9:41</span><span>100%</span></div>
+            <div class="topbar">
+              <div class="brand"><span class="mark"></span><div><strong>Export</strong><small>Final video</small></div></div>
+              <div class="icon-button">↓</div>
+            </div>
+            <div class="content">
+              <div class="export-card">
+                <div class="success">✓</div>
+                <div style="text-align:center;">
+                  <h3>Ready to export</h3>
+                  <p style="margin-top:8px;color:var(--muted);line-height:1.45;">Trim, dynamic crop, and keyframe edits will render into a new MP4.</p>
+                </div>
+                <div class="panel">
+                  <div class="setting-row"><span>Format</span><strong>MP4</strong></div>
+                  <div class="setting-row"><span>Ratio</span><strong>9:16</strong></div>
+                  <div class="setting-row"><span>Quality</span><strong>High</strong></div>
+                  <div class="setting-row"><span>Destination</span><strong>Movies</strong></div>
+                </div>
+              </div>
+              <div class="button-row"><div class="button-secondary">Preview</div><div class="button">Export MP4</div></div>
+            </div>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="note">
+      <strong>Development decision:</strong> 이 visual board를 기준으로 개발을 시작한다면 첫 구현 단위는 ExoPlayer 기반 실제 영상 표시와 paused scrub이다. 그 다음 Frame & Target 화면에서 crop overlay와 target box를 같은 좌표계로 다루면 이후 Analyze, Preview, Keyframe, Export가 같은 데이터를 공유할 수 있다.
+    </section>
+  </main>
+</body>
+</html>
