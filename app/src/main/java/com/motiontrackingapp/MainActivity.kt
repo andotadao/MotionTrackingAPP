@@ -471,16 +471,13 @@ private fun FrameTargetScreen(
                 tall = true,
                 modifier = Modifier.fillMaxSize()
             )
-            AspectRail(
-                current = project.aspect,
-                onAspectChange = onAspectChange,
-                modifier = Modifier
-                    .align(Alignment.CenterEnd)
-                    .padding(end = 12.dp)
-            )
         }
         ControlDock("Frame & Target", "크롭 사이즈를 정하고 얼굴, 몸통, 양손, 양발을 탭 해주세요") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AspectSelector(
+                    current = project.aspect,
+                    onAspectChange = onAspectChange
+                )
                 BodyLandmarkSelector(
                     selected = selectedLandmark,
                     landmarks = project.bodyLandmarks,
@@ -1956,26 +1953,20 @@ private fun ThumbnailStrip(
 }
 
 @Composable
-private fun AspectRail(
+private fun AspectSelector(
     current: CropAspect,
-    onAspectChange: (CropAspect) -> Unit,
-    modifier: Modifier = Modifier
+    onAspectChange: (CropAspect) -> Unit
 ) {
-    Column(
-        modifier = modifier
-            .width(62.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(Dock.copy(alpha = 0.82f))
-            .border(1.dp, PureWhite.copy(alpha = 0.38f), RoundedCornerShape(12.dp))
-            .padding(6.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         CropAspect.entries.forEach { aspect ->
             val selected = current == aspect
             Box(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
+                    .weight(1f)
+                    .height(32.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (selected) Ink.copy(alpha = 0.96f) else PureWhite.copy(alpha = 0.74f))
                     .border(
