@@ -433,20 +433,21 @@ private fun FrameTargetScreen(
                 .weight(1f)
                 .pointerInput(project.aspect) {
                     detectTapGestures { offset ->
-                        val width = size.width.toFloat().coerceAtLeast(1f)
-                        val height = size.height.toFloat().coerceAtLeast(1f)
-                        val centerX = (offset.x / width).coerceIn(0f, 1f)
-                        val centerY = (offset.y / height).coerceIn(0f, 1f)
-                        onBodyLandmark(
-                            UserBodyLandmark(
-                                kind = selectedLandmark,
-                                timeMs = playbackPositionMs(project, scrubPosition),
-                                x = centerX,
-                                y = centerY
-                            )
+                        val stagePadding = 8.dp.toPx()
+                        val contentWidth = (size.width.toFloat() - stagePadding * 2f).coerceAtLeast(1f)
+                        val contentHeight = (size.height.toFloat() - stagePadding * 2f).coerceAtLeast(1f)
+                        val centerX = ((offset.x - stagePadding) / contentWidth).coerceIn(0f, 1f)
+                        val centerY = ((offset.y - stagePadding) / contentHeight).coerceIn(0f, 1f)
+                        val landmark = UserBodyLandmark(
+                            kind = selectedLandmark,
+                            timeMs = playbackPositionMs(project, scrubPosition),
+                            x = centerX,
+                            y = centerY
                         )
-                        selectedLandmark = nextBodyLandmarkKind(selectedLandmark, project.bodyLandmarks)
-
+                        onBodyLandmark(
+                            landmark
+                        )
+                        selectedLandmark = nextBodyLandmarkKind(selectedLandmark, project.bodyLandmarks + landmark)
                     }
                 }
         ) {
@@ -497,6 +498,12 @@ private fun BodyLandmarkSelector(
 ) {
     val completed = landmarks.map { it.kind }.toSet()
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(
+            text = "다음 점: ${bodyLandmarkLabel(selected)}",
+            color = Ink,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Black
+        )
         BodyLandmarkKind.values().toList().chunked(3).forEach { rowKinds ->
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                 rowKinds.forEach { kind ->

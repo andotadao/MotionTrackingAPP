@@ -263,6 +263,17 @@ class PoseTrackingAnalyzer {
                     measured = false
                 )
                 missedFrames += 1
+            } else if (rawKeyframes.isNotEmpty()) {
+                rawKeyframes += TrackPoint(
+                    keyframe = CropKeyframe(
+                        timeMs = sample.timeMs,
+                        centerX = state.centerX,
+                        centerY = state.centerY,
+                        scale = project.cropScale
+                    ),
+                    score = 0.06f,
+                    measured = false
+                )
             }
         }
         return rawKeyframes
@@ -337,6 +348,17 @@ class PoseTrackingAnalyzer {
                     measured = false
                 )
                 missedFrames += 1
+            } else if (rawKeyframes.isNotEmpty()) {
+                rawKeyframes += TrackPoint(
+                    keyframe = CropKeyframe(
+                        timeMs = sample.timeMs,
+                        centerX = state.centerX,
+                        centerY = state.centerY,
+                        scale = project.cropScale
+                    ),
+                    score = 0.06f,
+                    measured = false
+                )
             }
         }
         return rawKeyframes
