@@ -422,7 +422,6 @@ private fun FrameTargetScreen(
     onBack: () -> Unit,
     onNext: () -> Unit
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
     var selectedLandmark by remember(project.sourceUri) { mutableStateOf(BodyLandmarkKind.Face) }
     val completedLandmarkKinds = project.bodyLandmarks.map { it.kind }.toSet()
 
@@ -432,14 +431,6 @@ private fun FrameTargetScreen(
 
     LaunchedEffect(project.sourceUri, project.trimStartMs, project.trimEndMs) {
         onScrub(0f)
-        val bestGuideFrameMs = withContext(Dispatchers.Default) {
-            MediaPipePoseTrackingAnalyzer().findBestGuideFrame(context, project)
-        }
-        val trimStart = project.trimStartMs
-        val trimEnd = effectiveTrimEndMs(project)
-        if (bestGuideFrameMs != null && trimEnd > trimStart) {
-            onScrub(((bestGuideFrameMs - trimStart).toFloat() / (trimEnd - trimStart).toFloat()).coerceIn(0f, 1f))
-        }
     }
 
     ScreenColumn {
@@ -483,8 +474,8 @@ private fun FrameTargetScreen(
                 modifier = Modifier.fillMaxSize()
             )
         }
-        ControlDock("Frame & Target", "크롭 사이즈를 정하고 얼굴, 몸통, 양손, 양발을 탭 해주세요") {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        CompactControlDock {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 AspectSelector(
                     current = project.aspect,
                     onAspectChange = onAspectChange
@@ -499,6 +490,7 @@ private fun FrameTargetScreen(
                     value = project.cropScale,
                     onValueChange = { onCropScaleChange(it.coerceIn(0.42f, 0.94f)) },
                     valueRange = 0.42f..0.94f,
+                    modifier = Modifier.height(28.dp),
                     colors = paletteSliderColors()
                 )
                 Timeline(project, scrubPosition, onScrub, showTrim = false, compact = true)
@@ -515,15 +507,15 @@ private fun BodyLandmarkSelector(
     onSelect: (BodyLandmarkKind) -> Unit
 ) {
     val completed = landmarks.map { it.kind }.toSet()
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(
             text = "다음 점: ${bodyLandmarkLabel(selected)}",
             color = Ink,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.Black
         )
         BodyLandmarkKind.values().toList().chunked(3).forEach { rowKinds ->
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
                 rowKinds.forEach { kind ->
                     val isSelected = selected == kind
                     val isDone = kind in completed
@@ -531,7 +523,7 @@ private fun BodyLandmarkSelector(
                         onClick = { onSelect(kind) },
                         modifier = Modifier
                             .weight(1f)
-                            .height(34.dp),
+                            .height(30.dp),
                         shape = RoundedCornerShape(99.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = when {
@@ -1673,6 +1665,24 @@ private fun ControlDock(title: String, subtitle: String, content: @Composable Co
 }
 
 @Composable
+private fun CompactControlDock(content: @Composable ColumnScope.() -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                Brush.linearGradient(
+                    listOf(PureWhite, Porcelain, Linen)
+                )
+            )
+            .border(1.dp, Ink.copy(alpha = 0.24f), RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), content = content)
+    }
+}
+
+@Composable
 private fun ToolDock(content: @Composable ColumnScope.() -> Unit) {
     DarkPanel {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
@@ -1998,14 +2008,14 @@ private fun AspectSelector(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         CropAspect.entries.forEach { aspect ->
             val selected = current == aspect
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(32.dp)
+                    .height(28.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (selected) Ink.copy(alpha = 0.96f) else PureWhite.copy(alpha = 0.74f))
                     .border(
