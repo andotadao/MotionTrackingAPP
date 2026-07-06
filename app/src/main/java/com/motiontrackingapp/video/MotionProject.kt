@@ -19,6 +19,7 @@ data class MotionProject(
     val keyframes: List<CropKeyframe> = emptyList(),
     val manualKeyframes: List<CropKeyframe> = emptyList(),
     val bodyLandmarks: List<UserBodyLandmark> = emptyList(),
+    val poseDebugFrames: List<PoseDebugFrame> = emptyList(),
     val analysisProgress: Float = 0f,
     val analysisMessage: String = ""
 )
@@ -68,4 +69,15 @@ data class UserBodyLandmark(
     val timeMs: Long,
     val x: Float,
     val y: Float
+)
+
+data class PoseDebugFrame(
+    val timeMs: Long,
+    val landmarks: List<PoseDebugLandmark>
+)
+
+data class PoseDebugLandmark(
+    val x: Float,
+    val y: Float,
+    val visibility: Float
 )

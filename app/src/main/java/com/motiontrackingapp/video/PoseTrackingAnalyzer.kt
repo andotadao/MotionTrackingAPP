@@ -91,8 +91,7 @@ class PoseTrackingAnalyzer {
         val maxX = valid.maxOf { it.x }
         val minY = valid.minOf { it.y }
         val maxY = valid.maxOf { it.y }
-        val bodySpan = max(maxX - minX, maxY - minY).coerceAtLeast(0.08f)
-        val anchorScale = max(cropScale, (bodySpan * 1.65f).coerceIn(0.42f, 0.94f))
+        val anchorScale = cropScale
         val anchorTime = valid
             .groupingBy { it.timeMs }
             .eachCount()

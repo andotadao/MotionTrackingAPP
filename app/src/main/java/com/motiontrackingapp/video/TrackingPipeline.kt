@@ -20,7 +20,8 @@ data class TrackingRequest(
 
 data class TrackingResult(
     val cropKeyframes: List<CropKeyframe>,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    val poseDebugFrames: List<PoseDebugFrame> = emptyList()
 )
 
 class MlKitTrackingPipeline : TrackingPipeline {

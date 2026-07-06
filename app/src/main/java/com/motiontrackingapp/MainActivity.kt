@@ -1,6 +1,7 @@
 package com.motiontrackingapp
 
 import android.content.Context
+import android.app.Activity
 import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.Uri
@@ -13,6 +14,7 @@ import android.view.WindowInsetsController
 import android.view.View
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -42,6 +44,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,6 +52,7 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -102,6 +106,7 @@ import com.motiontrackingapp.video.Media3DynamicCropExporter
 import com.motiontrackingapp.video.MediaPipePoseTrackingAnalyzer
 import com.motiontrackingapp.video.MotionProject
 import com.motiontrackingapp.video.PoseTrackingAnalyzer
+import com.motiontrackingapp.video.PoseDebugFrame
 import com.motiontrackingapp.video.TargetBox
 import com.motiontrackingapp.video.TemplateTrackingAnalyzer
 import com.motiontrackingapp.video.UserBodyLandmark
@@ -112,6 +117,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
+import kotlin.system.exitProcess
 
 private val Ink = Color(0xFFD0B8AC)
 private val Graphite = Color(0xFFEFE5DC)
@@ -175,8 +181,41 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun MotionTrackApp() {
     val context = androidx.compose.ui.platform.LocalContext.current
+    val activity = context as? Activity
     var project by remember { mutableStateOf(MotionProject()) }
     var scrubPosition by remember { mutableFloatStateOf(0f) }
+    var showExitConfirm by remember { mutableStateOf(false) }
+    fun requestExit() {
+        showExitConfirm = true
+    }
+    fun exitApp() {
+        activity?.finishAndRemoveTask()
+        activity?.finishAffinity()
+        exitProcess(0)
+    }
+
+    BackHandler(enabled = true) {
+        requestExit()
+    }
+
+    if (showExitConfirm) {
+        AlertDialog(
+            onDismissRequest = { showExitConfirm = false },
+            title = { Text("앱을 종료할까요?", color = Ink, fontWeight = FontWeight.Black) },
+            text = { Text("현재 작업을 종료하고 프로세스를 닫습니다.", color = Muted) },
+            confirmButton = {
+                TextButton(onClick = ::exitApp) {
+                    Text("종료", color = Ink, fontWeight = FontWeight.Black)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showExitConfirm = false }) {
+                    Text("취소", color = Ink)
+                }
+            }
+        )
+    }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         if (uri != null) {
             val videoInfo = readVideoInfo(context, uri)
@@ -248,20 +287,15 @@ private fun MotionTrackApp() {
                         EditorStep.Analyze -> AnalyzeScreen(
                             project = project,
                             onCancel = {
-                                project = project.copy(
-                                    step = if (project.manualKeyframes.isNotEmpty() && project.keyframes.isNotEmpty()) {
-                                        EditorStep.Preview
-                                    } else {
-                                        EditorStep.FrameTarget
-                                    }
-                                )
+                                requestExit()
                             },
-                            onComplete = { analyzedKeyframes, warnings ->
+                            onComplete = { analyzedKeyframes, warnings, poseDebugFrames ->
                                 scrubPosition = 0f
                                 project = project.copy(
                                     step = EditorStep.Preview,
                                     analysisProgress = 1f,
                                     keyframes = analyzedKeyframes,
+                                    poseDebugFrames = poseDebugFrames,
                                     cropCenterX = analyzedKeyframes.firstOrNull()?.centerX ?: project.cropCenterX,
                                     cropCenterY = analyzedKeyframes.firstOrNull()?.centerY ?: project.cropCenterY,
                                     analysisMessage = warnings.joinToString(" ").ifBlank {
@@ -304,8 +338,7 @@ private fun MotionTrackApp() {
                     if (project.step != EditorStep.Import && project.step != EditorStep.Analyze) {
                         HomeButton(
                             onClick = {
-                                scrubPosition = 0f
-                                project = MotionProject()
+                                requestExit()
                             },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -685,7 +718,7 @@ private fun bodyLandmarkColor(kind: BodyLandmarkKind): Color =
 private fun AnalyzeScreen(
     project: MotionProject,
     onCancel: () -> Unit,
-    onComplete: (List<CropKeyframe>, List<String>) -> Unit
+    onComplete: (List<CropKeyframe>, List<String>, List<PoseDebugFrame>) -> Unit
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     var progress by remember(project.sourceUri, project.targetBox, project.targetTimeMs, project.bodyLandmarks) { mutableFloatStateOf(0.08f) }
@@ -709,7 +742,7 @@ private fun AnalyzeScreen(
         analyzing = false
         if (result.cropKeyframes.isNotEmpty()) {
             progress = 1f
-            onComplete(result.cropKeyframes, result.warnings)
+            onComplete(result.cropKeyframes, result.warnings, result.poseDebugFrames)
         } else {
             failed = true
             progress = 0f
@@ -757,6 +790,7 @@ private fun PreviewScreen(
 ) {
     var seekToken by remember(project.sourceUri, project.keyframes) { mutableLongStateOf(0L) }
     var showMotionGraph by remember(project.sourceUri, project.keyframes) { mutableStateOf(false) }
+    var showPoseLandmarks by remember(project.sourceUri, project.poseDebugFrames) { mutableStateOf(false) }
     fun seekFromUser(nextScrub: Float) {
         onScrub(nextScrub)
         seekToken += 1L
@@ -769,6 +803,7 @@ private fun PreviewScreen(
             modifier = Modifier.weight(1f),
             seekToken = seekToken,
             showMotionGraph = showMotionGraph,
+            showPoseLandmarks = showPoseLandmarks,
             onPlaybackPosition = { positionMs ->
                 val start = project.trimStartMs
                 val end = effectiveTrimEndMs(project)
@@ -781,9 +816,15 @@ private fun PreviewScreen(
             Timeline(project, scrubPosition, onScrub = ::seekFromUser, showTrim = false, compact = true)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 SecondaryButton(
-                    if (showMotionGraph) "Hide Graph" else "Motion Graph",
+                    if (showMotionGraph) "Graph On" else "Graph",
                     { showMotionGraph = !showMotionGraph },
                     Modifier.weight(1f)
+                )
+                SecondaryButton(
+                    if (showPoseLandmarks) "Pose On" else "Pose",
+                    { showPoseLandmarks = !showPoseLandmarks },
+                    Modifier.weight(1f),
+                    enabled = project.poseDebugFrames.isNotEmpty()
                 )
                 SecondaryButton("Refine", onRefine, Modifier.weight(1f))
                 PrimaryButton("Export", onExport, Modifier.weight(1f))
@@ -823,38 +864,44 @@ private fun KeyframeScreen(
             Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .pointerInput(project.keyframes, scrubPosition) {
-                    detectDragGestures(
-                        onDragStart = { offset ->
-                            val width = size.width.toFloat().coerceAtLeast(1f)
-                            val height = size.height.toFloat().coerceAtLeast(1f)
+        ) {
+            VideoStage(
+                project,
+                scrubPosition,
+                autoPlay = false,
+                showCrop = true,
+                showTarget = true,
+                tall = true,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pointerInput(project.keyframes, scrubPosition) {
+                        detectDragGestures(
+                            onDragStart = { offset ->
+                                val videoRect = videoContentRect(project, Size(size.width.toFloat(), size.height.toFloat()))
+                                applyManualEdit(
+                                    centerX = ((offset.x - videoRect.left) / videoRect.width.coerceAtLeast(1f)).coerceIn(0f, 1f),
+                                    centerY = ((offset.y - videoRect.top) / videoRect.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                )
+                            },
+                            onDrag = { change, _ ->
+                                val videoRect = videoContentRect(project, Size(size.width.toFloat(), size.height.toFloat()))
+                                applyManualEdit(
+                                    centerX = ((change.position.x - videoRect.left) / videoRect.width.coerceAtLeast(1f)).coerceIn(0f, 1f),
+                                    centerY = ((change.position.y - videoRect.top) / videoRect.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                )
+                            }
+                        )
+                    }
+                    .pointerInput(project.keyframes, scrubPosition) {
+                        detectTapGestures { offset ->
+                            val videoRect = videoContentRect(project, Size(size.width.toFloat(), size.height.toFloat()))
                             applyManualEdit(
-                                centerX = (offset.x / width).coerceIn(0f, 1f),
-                                centerY = (offset.y / height).coerceIn(0f, 1f)
-                            )
-                        },
-                        onDrag = { change, _ ->
-                            val width = size.width.toFloat().coerceAtLeast(1f)
-                            val height = size.height.toFloat().coerceAtLeast(1f)
-                            applyManualEdit(
-                                centerX = (change.position.x / width).coerceIn(0f, 1f),
-                                centerY = (change.position.y / height).coerceIn(0f, 1f)
+                                centerX = ((offset.x - videoRect.left) / videoRect.width.coerceAtLeast(1f)).coerceIn(0f, 1f),
+                                centerY = ((offset.y - videoRect.top) / videoRect.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
                             )
                         }
-                    )
-                }
-                .pointerInput(project.keyframes, scrubPosition) {
-                    detectTapGestures { offset ->
-                    val width = size.width.toFloat().coerceAtLeast(1f)
-                    val height = size.height.toFloat().coerceAtLeast(1f)
-                    applyManualEdit(
-                        centerX = (offset.x / width).coerceIn(0f, 1f),
-                        centerY = (offset.y / height).coerceIn(0f, 1f)
-                    )
-                }
-            }
-        ) {
-            VideoStage(project, scrubPosition, autoPlay = false, showCrop = true, showTarget = true, tall = true, modifier = Modifier.fillMaxSize())
+                    }
+            )
             RefineOverlay(
                 project = project,
                 scrubPosition = scrubPosition,
@@ -1182,6 +1229,7 @@ private fun OutputPreviewStage(
     modifier: Modifier = Modifier,
     seekToken: Long = 0L,
     showMotionGraph: Boolean = false,
+    showPoseLandmarks: Boolean = false,
     onPlaybackPosition: (Long) -> Unit = {}
 ) {
     val sourceUri = project.sourceUri
@@ -1273,6 +1321,37 @@ private fun OutputPreviewStage(
                         .height(112.dp)
                 )
             }
+            if (showPoseLandmarks) {
+                PoseLandmarkOverlay(
+                    project = project,
+                    currentTimeMs = previewClockMs,
+                    modifier = Modifier.fillMaxSize()
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PoseLandmarkOverlay(
+    project: MotionProject,
+    currentTimeMs: Long,
+    modifier: Modifier = Modifier
+) {
+    val frame = project.poseDebugFrames.minByOrNull { kotlin.math.abs(it.timeMs - currentTimeMs) } ?: return
+    Canvas(modifier) {
+        val videoRect = videoContentRect(project, size)
+        frame.landmarks.forEachIndexed { index, landmark ->
+            val visibility = landmark.visibility.coerceIn(0f, 1f)
+            val center = Offset(
+                x = videoRect.left + videoRect.width * landmark.x,
+                y = videoRect.top + videoRect.height * landmark.y
+            )
+            drawCircle(
+                color = if (visibility >= 0.45f) Color(0xFF37D67A).copy(alpha = 0.78f) else Coral.copy(alpha = 0.62f),
+                radius = if (index == 0) 7f else 5f,
+                center = center
+            )
         }
     }
 }
@@ -2133,13 +2212,14 @@ private fun PrimaryButton(label: String, onClick: () -> Unit, modifier: Modifier
 }
 
 @Composable
-private fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun SecondaryButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     OutlinedButton(
         onClick = onClick,
+        enabled = enabled,
         shape = RoundedCornerShape(12.dp),
         modifier = modifier.height(48.dp)
     ) {
-        Text(label, fontWeight = FontWeight.Black, color = Ink)
+        Text(label, fontWeight = FontWeight.Black, color = if (enabled) Ink else Muted)
     }
 }
 

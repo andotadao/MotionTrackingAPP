@@ -45,6 +45,16 @@ class MediaPipePoseTrackingAnalyzer {
                     add("MediaPipe Pose Landmarker tracked ${keyframes.size} crop keyframes.")
                     add("Smart anchor seed at ${guide.seedTimeMs} ms with ${guide.visiblePartCount} visible body parts.")
                     if (guide.occlusionCorrections > 0) add("Corrected ${guide.occlusionCorrections} low-visibility body-part samples.")
+                },
+                poseDebugFrames = samples.mapNotNull { sample ->
+                    sample.pose?.let { pose ->
+                        PoseDebugFrame(
+                            timeMs = sample.timeMs,
+                            landmarks = pose.allLandmarks.map {
+                                PoseDebugLandmark(it.x, it.y, it.visibility)
+                            }
+                        )
+                    }
                 }
             )
         } catch (error: RuntimeException) {
@@ -130,8 +140,7 @@ class MediaPipePoseTrackingAnalyzer {
             }
         }
         val bounds = userAtSeed.bounds().expanded(0.18f)
-        val bodySpan = max(bounds.width, bounds.height).coerceAtLeast(0.08f)
-        val scale = max(project.cropScale, (bodySpan * 1.65f).coerceIn(0.42f, 0.94f))
+        val scale = project.cropScale
         return SmartAnchorGuide(
             seedTimeMs = seedTime,
             center = center,
@@ -226,6 +235,7 @@ class MediaPipePoseTrackingAnalyzer {
             )
         }
         return PoseSkeleton(
+            allLandmarks = List(33) { landmark(it) },
             nose = landmark(0),
             leftShoulder = landmark(11),
             rightShoulder = landmark(12),
@@ -374,6 +384,7 @@ class MediaPipePoseTrackingAnalyzer {
     private data class MotionState(val centerX: Float, val centerY: Float, val velocityX: Float, val velocityY: Float, val scale: Float)
 
     private data class PoseSkeleton(
+        val allLandmarks: List<LandmarkPoint>,
         val nose: LandmarkPoint,
         val leftShoulder: LandmarkPoint,
         val rightShoulder: LandmarkPoint,
