@@ -25,6 +25,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -338,7 +339,8 @@ private fun MotionTrackApp() {
                     if (project.step != EditorStep.Import && project.step != EditorStep.Analyze) {
                         HomeButton(
                             onClick = {
-                                requestExit()
+                                project = MotionProject()
+                                scrubPosition = 0f
                             },
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
@@ -571,6 +573,22 @@ private fun AnchorVideoStage(
     } else {
         Rect(Offset.Zero, Size.Zero)
     }
+    var anchorZoom by remember(sourceUri) { mutableFloatStateOf(1f) }
+    var anchorPan by remember(sourceUri) { mutableStateOf(Offset.Zero) }
+    val stageCenter = Offset(stageSize.width / 2f, stageSize.height / 2f)
+    fun clampAnchorPan(nextPan: Offset, zoom: Float): Offset {
+        if (stageSize.width <= 0 || stageSize.height <= 0 || zoom <= 1f) return Offset.Zero
+        val maxX = stageSize.width * (zoom - 1f) / 2f
+        val maxY = stageSize.height * (zoom - 1f) / 2f
+        return Offset(
+            x = nextPan.x.coerceIn(-maxX, maxX),
+            y = nextPan.y.coerceIn(-maxY, maxY)
+        )
+    }
+    fun transformedPoint(base: Offset): Offset =
+        stageCenter + (base - stageCenter) * anchorZoom + anchorPan
+    fun inverseTransformedPoint(transformed: Offset): Offset =
+        stageCenter + (transformed - anchorPan - stageCenter) / anchorZoom.coerceAtLeast(1f)
 
     Box(
         modifier = modifier
@@ -587,15 +605,27 @@ private fun AnchorVideoStage(
                 positionMs = playbackPositionMs,
                 autoPlay = false,
                 resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT,
-                modifier = Modifier.fillMaxSize()
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = anchorZoom
+                        scaleY = anchorZoom
+                        translationX = anchorPan.x
+                        translationY = anchorPan.y
+                    }
             )
         }
         Canvas(Modifier.fillMaxSize()) {
             if (sourceUri != null) {
+                val transformedVideoTopLeft = transformedPoint(videoRect.topLeft)
+                val transformedVideoBottomRight = transformedPoint(videoRect.bottomRight)
                 drawRoundRect(
                     color = Ink.copy(alpha = 0.08f),
-                    topLeft = videoRect.topLeft,
-                    size = videoRect.size,
+                    topLeft = transformedVideoTopLeft,
+                    size = Size(
+                        transformedVideoBottomRight.x - transformedVideoTopLeft.x,
+                        transformedVideoBottomRight.y - transformedVideoTopLeft.y
+                    ),
                     cornerRadius = CornerRadius(20f, 20f)
                 )
             }
@@ -609,24 +639,37 @@ private fun AnchorVideoStage(
                 ),
                 videoRect.size
             )
-            val cropTopLeft = Offset(videoRect.left + crop.left, videoRect.top + crop.top)
-            drawRoundRect(Ink.copy(alpha = 0.16f), topLeft = cropTopLeft, size = crop.size, cornerRadius = CornerRadius(18f, 18f))
-            drawRoundRect(Cyan, topLeft = cropTopLeft, size = crop.size, cornerRadius = CornerRadius(18f, 18f), style = Stroke(width = 4.5f))
+            val cropTopLeft = transformedPoint(Offset(videoRect.left + crop.left, videoRect.top + crop.top))
+            val cropBottomRight = transformedPoint(Offset(videoRect.left + crop.right, videoRect.top + crop.bottom))
+            val cropSize = Size(cropBottomRight.x - cropTopLeft.x, cropBottomRight.y - cropTopLeft.y)
+            drawRoundRect(Ink.copy(alpha = 0.16f), topLeft = cropTopLeft, size = cropSize, cornerRadius = CornerRadius(18f, 18f))
+            drawRoundRect(Cyan, topLeft = cropTopLeft, size = cropSize, cornerRadius = CornerRadius(18f, 18f), style = Stroke(width = 4.5f))
 
             project.targetBox?.let { target ->
+                val targetTopLeft = transformedPoint(
+                    Offset(videoRect.left + videoRect.width * target.x, videoRect.top + videoRect.height * target.y)
+                )
+                val targetBottomRight = transformedPoint(
+                    Offset(
+                        videoRect.left + videoRect.width * (target.x + target.width),
+                        videoRect.top + videoRect.height * (target.y + target.height)
+                    )
+                )
                 drawRoundRect(
                     Coral,
-                    topLeft = Offset(videoRect.left + videoRect.width * target.x, videoRect.top + videoRect.height * target.y),
-                    size = Size(videoRect.width * target.width, videoRect.height * target.height),
+                    topLeft = targetTopLeft,
+                    size = Size(targetBottomRight.x - targetTopLeft.x, targetBottomRight.y - targetTopLeft.y),
                     cornerRadius = CornerRadius(14f, 14f),
                     style = Stroke(width = 4f)
                 )
             }
 
             project.bodyLandmarks.forEach { landmark ->
-                val center = Offset(
-                    videoRect.left + videoRect.width * landmark.x,
-                    videoRect.top + videoRect.height * landmark.y
+                val center = transformedPoint(
+                    Offset(
+                        videoRect.left + videoRect.width * landmark.x,
+                        videoRect.top + videoRect.height * landmark.y
+                    )
                 )
                 drawCircle(PureWhite.copy(alpha = 0.92f), radius = 13f, center = center)
                 drawCircle(bodyLandmarkColor(landmark.kind), radius = 9f, center = center)
@@ -634,26 +677,45 @@ private fun AnchorVideoStage(
         }
         Box(
             modifier = Modifier
-                .offset {
-                    IntOffset(
-                        videoRect.left.roundToInt(),
-                        videoRect.top.roundToInt()
-                    )
+                .matchParentSize()
+                .pointerInput(stageSize, anchorZoom, anchorPan) {
+                    detectTransformGestures { _, pan, zoom, _ ->
+                        val nextZoom = (anchorZoom * zoom).coerceIn(1f, 4f)
+                        val nextPan = if (nextZoom <= 1.01f) Offset.Zero else anchorPan + pan
+                        anchorZoom = nextZoom
+                        anchorPan = clampAnchorPan(nextPan, nextZoom)
+                    }
                 }
-                .width(with(androidx.compose.ui.platform.LocalDensity.current) { videoRect.width.toDp() })
-                .height(with(androidx.compose.ui.platform.LocalDensity.current) { videoRect.height.toDp() })
-                .pointerInput(selectedLandmark, playbackPositionMs, videoRect) {
-                    detectTapGestures { offset ->
+                .pointerInput(selectedLandmark, playbackPositionMs, videoRect, anchorZoom, anchorPan) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            anchorZoom = 1f
+                            anchorPan = Offset.Zero
+                        },
+                        onTap = { offset ->
+                            val base = inverseTransformedPoint(offset)
+                            if (!videoRect.contains(base) || videoRect.width <= 0f || videoRect.height <= 0f) return@detectTapGestures
+                            val videoLocal = base - videoRect.topLeft
                         val landmark = UserBodyLandmark(
                             kind = selectedLandmark,
                             timeMs = playbackPositionMs,
-                            x = (offset.x / videoRect.width.coerceAtLeast(1f)).coerceIn(0f, 1f),
-                            y = (offset.y / videoRect.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                                x = (videoLocal.x / videoRect.width.coerceAtLeast(1f)).coerceIn(0f, 1f),
+                                y = (videoLocal.y / videoRect.height.coerceAtLeast(1f)).coerceIn(0f, 1f)
                         )
                         onLandmark(landmark)
-                    }
+                        }
+                    )
                 }
-        )
+        ) {
+            if (anchorZoom > 1.01f) {
+                VideoStatusBadge(
+                    text = "${anchorZoom.roundToInt()}x · 두 번 탭 초기화",
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(10.dp)
+                )
+            }
+        }
         VideoStatusBadge(
             text = "다음 점: ${bodyLandmarkLabel(selectedLandmark)}",
             modifier = Modifier
@@ -1325,6 +1387,8 @@ private fun OutputPreviewStage(
                 PoseLandmarkOverlay(
                     project = project,
                     currentTimeMs = previewClockMs,
+                    previewScale = previewScale,
+                    translation = Offset(translateX, translateY),
                     modifier = Modifier.fillMaxSize()
                 )
             }
@@ -1336,20 +1400,28 @@ private fun OutputPreviewStage(
 private fun PoseLandmarkOverlay(
     project: MotionProject,
     currentTimeMs: Long,
+    previewScale: Float,
+    translation: Offset,
     modifier: Modifier = Modifier
 ) {
     val frame = project.poseDebugFrames.minByOrNull { kotlin.math.abs(it.timeMs - currentTimeMs) } ?: return
     Canvas(modifier) {
         val videoRect = videoContentRect(project, size)
+        val stageCenter = Offset(size.width / 2f, size.height / 2f)
         frame.landmarks.forEachIndexed { index, landmark ->
             val visibility = landmark.visibility.coerceIn(0f, 1f)
-            val center = Offset(
+            if (visibility < 0.12f) return@forEachIndexed
+            val base = Offset(
                 x = videoRect.left + videoRect.width * landmark.x,
                 y = videoRect.top + videoRect.height * landmark.y
             )
+            val center = stageCenter + (base - stageCenter) * previewScale + translation
+            if (center.x < -20f || center.x > size.width + 20f || center.y < -20f || center.y > size.height + 20f) {
+                return@forEachIndexed
+            }
             drawCircle(
-                color = if (visibility >= 0.45f) Color(0xFF37D67A).copy(alpha = 0.78f) else Coral.copy(alpha = 0.62f),
-                radius = if (index == 0) 7f else 5f,
+                color = if (visibility >= 0.45f) Color(0xFF37D67A).copy(alpha = 0.86f) else Color(0xFFFF6B5F).copy(alpha = 0.52f),
+                radius = if (index == 0) 7f else if (visibility >= 0.45f) 5f else 3.5f,
                 center = center
             )
         }
