@@ -1,0 +1,588 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>안드로이드 스튜디오 프로젝트 구조와 앱 구동 원리</title>
+  <style>
+    :root {
+      --bg: #f7fafc;
+      --paper: #ffffff;
+      --ink: #172033;
+      --muted: #667085;
+      --line: #d8e0ea;
+      --green: #2f8f5b;
+      --blue: #2563eb;
+      --blue-soft: #e8f0ff;
+      --green-soft: #e8f7ef;
+      --yellow-soft: #fff7db;
+      --shadow: 0 24px 70px rgba(20, 32, 54, 0.14);
+      --radius: 24px;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 12% 10%, rgba(47, 143, 91, 0.12), transparent 30%),
+        linear-gradient(135deg, #f7fafc 0%, #eef6ff 100%);
+      color: var(--ink);
+      font-family: Pretendard, "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .deck {
+      width: min(100vw, calc(100vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      position: relative;
+      overflow: hidden;
+      background: var(--paper);
+      box-shadow: var(--shadow);
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: none;
+      padding: 58px 72px 54px;
+    }
+
+    .slide.active {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      animation: fade 180ms ease-out;
+    }
+
+    @keyframes fade {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .eyebrow {
+      color: var(--green);
+      font-size: 22px;
+      line-height: 1.2;
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    h1, h2, h3, p { margin: 0; }
+
+    h1 {
+      font-size: 68px;
+      line-height: 1.08;
+      letter-spacing: 0;
+      max-width: 980px;
+    }
+
+    h2 {
+      font-size: 48px;
+      line-height: 1.12;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      font-size: 26px;
+      line-height: 1.25;
+    }
+
+    p, li {
+      font-size: 25px;
+      line-height: 1.52;
+      color: var(--muted);
+      word-break: keep-all;
+    }
+
+    strong { color: var(--ink); }
+
+    .subtitle {
+      font-size: 30px;
+      line-height: 1.42;
+      color: var(--muted);
+      max-width: 980px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 0.92fr 1.08fr;
+      gap: 34px;
+      align-items: stretch;
+      min-height: 0;
+      flex: 1;
+    }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 18px;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: #fff;
+      padding: 26px;
+      min-height: 0;
+    }
+
+    .soft-blue { background: var(--blue-soft); border-color: #c9dcff; }
+    .soft-green { background: var(--green-soft); border-color: #c9ead8; }
+    .soft-yellow { background: var(--yellow-soft); border-color: #f4df99; }
+
+    .tree {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 24px;
+      line-height: 1.56;
+      color: #27364f;
+      white-space: pre;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 24px;
+      height: 100%;
+    }
+
+    .callout {
+      display: grid;
+      gap: 10px;
+      border-left: 7px solid var(--green);
+      background: var(--green-soft);
+      padding: 18px 20px;
+      border-radius: 16px;
+    }
+
+    .stack {
+      display: grid;
+      gap: 16px;
+    }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chip {
+      font-size: 21px;
+      font-weight: 800;
+      color: var(--green);
+      background: var(--green-soft);
+      border: 1px solid #c9ead8;
+      border-radius: 999px;
+      padding: 9px 14px;
+    }
+
+    .sequence {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      align-items: center;
+      height: 100%;
+    }
+
+    .step {
+      min-height: 190px;
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      padding: 20px 18px;
+      background: white;
+      display: grid;
+      align-content: start;
+      gap: 10px;
+      position: relative;
+    }
+
+    .step::after {
+      content: "→";
+      position: absolute;
+      right: -20px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--blue);
+      font-size: 34px;
+      font-weight: 900;
+    }
+
+    .step:last-child::after { display: none; }
+
+    .step .num {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: var(--blue);
+      color: white;
+      font-size: 20px;
+      font-weight: 900;
+    }
+
+    .step p { font-size: 21px; line-height: 1.42; }
+
+    .component-card {
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 12px;
+      border: 1px solid var(--line);
+      border-radius: 22px;
+      padding: 22px;
+      background: white;
+    }
+
+    .icon {
+      width: 56px;
+      height: 56px;
+      border-radius: 17px;
+      display: grid;
+      place-items: center;
+      color: white;
+      font-size: 28px;
+      font-weight: 900;
+      background: linear-gradient(135deg, var(--green), var(--blue));
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 18px;
+      align-items: stretch;
+      height: 100%;
+    }
+
+    .flow-card {
+      border-radius: 22px;
+      border: 1px solid var(--line);
+      background: white;
+      padding: 24px;
+      display: grid;
+      gap: 14px;
+      align-content: start;
+      position: relative;
+    }
+
+    .flow-card::after {
+      content: "→";
+      position: absolute;
+      right: -18px;
+      top: 46%;
+      color: var(--blue);
+      font-size: 34px;
+      font-weight: 900;
+    }
+
+    .flow-card:last-child::after { display: none; }
+
+    .code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 21px;
+      line-height: 1.45;
+      color: #1e2b44;
+      background: #f8fafc;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 22px;
+      white-space: pre-wrap;
+    }
+
+    .footer {
+      position: absolute;
+      left: 72px;
+      right: 72px;
+      bottom: 22px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      color: #8a96aa;
+      font-size: 16px;
+      font-weight: 700;
+    }
+
+    .progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 6px;
+      background: #e7edf5;
+    }
+
+    .progress span {
+      display: block;
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, var(--green), var(--blue));
+      transition: width 180ms ease;
+    }
+
+    .nav {
+      position: absolute;
+      right: 28px;
+      bottom: 24px;
+      display: flex;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: white;
+      color: var(--ink);
+      border-radius: 12px;
+      font-size: 18px;
+      font-weight: 900;
+      padding: 10px 14px;
+      cursor: pointer;
+    }
+
+    @media (max-width: 900px) {
+      .slide { padding: 36px 38px; }
+      h1 { font-size: 46px; }
+      h2 { font-size: 34px; }
+      p, li { font-size: 19px; }
+      .grid-2, .grid-3, .flow, .sequence { gap: 12px; }
+      .tree, .code { font-size: 16px; }
+    }
+  </style>
+</head>
+<body>
+  <main class="deck" id="deck" aria-label="Android basics presentation">
+    <section class="slide active">
+      <div class="eyebrow">Deck 1 · Android Fundamentals</div>
+      <h1>안드로이드 스튜디오 프로젝트 구조와 앱 구동 원리 이해하기</h1>
+      <p class="subtitle">프로젝트 폴더, Manifest, Activity, Gradle, APK 실행 흐름을 하나의 그림처럼 연결해서 봅니다.</p>
+      <div class="chip-row">
+        <span class="chip">Android Studio</span>
+        <span class="chip">Kotlin</span>
+        <span class="chip">Manifest</span>
+        <span class="chip">Gradle</span>
+        <span class="chip">APK/AAB</span>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">1. Project Structure</div>
+      <h2>앱 프로젝트는 역할별 폴더가 모인 작은 운영체제입니다</h2>
+      <div class="grid-2">
+        <div class="stack">
+          <div class="callout">
+            <h3>핵심 위치: <code>app/src/main/</code></h3>
+            <p>앱이 실제로 디바이스에 설치될 때 필요한 코드, 리소스, 선언 정보가 모이는 중심 폴더입니다.</p>
+          </div>
+          <div class="panel">
+            <h3>초심자 관점에서 기억할 3가지</h3>
+            <ul>
+              <li><strong>java 또는 kotlin</strong>: 앱의 행동과 화면 로직</li>
+              <li><strong>res</strong>: 이미지, 색상, 문자열, 아이콘 같은 재료</li>
+              <li><strong>AndroidManifest.xml</strong>: 앱의 신분증과 출입 규칙</li>
+            </ul>
+          </div>
+        </div>
+        <pre class="tree">app/src/main/
+├── java/ 또는 kotlin/
+│   └── com.example.app/
+│       ├── MainActivity.kt
+│       ├── ui/
+│       └── data/
+├── res/
+│   ├── drawable/       이미지, 벡터
+│   ├── mipmap/         앱 아이콘
+│   ├── values/         색상, 문자열, 스타일
+│   └── layout/         XML UI 사용 시 화면
+└── AndroidManifest.xml
+    ├── 앱 이름과 아이콘
+    ├── 권한 선언
+    └── 시작 Activity 선언</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">2. Folder Roles</div>
+      <h2>폴더별 역할을 앱 제작 과정에 대입해 보기</h2>
+      <div class="grid-3">
+        <div class="component-card soft-blue">
+          <div class="icon">K</div>
+          <h3>java(kotlin)</h3>
+          <p>버튼을 눌렀을 때 무엇을 할지, 데이터를 어떻게 처리할지, 화면 상태를 어떻게 바꿀지 작성합니다.</p>
+        </div>
+        <div class="component-card soft-green">
+          <div class="icon">R</div>
+          <h3>res</h3>
+          <p>코드 밖에서 관리되는 시각 재료입니다. 색상, 앱 이름, 아이콘, 이미지가 여기에 들어갑니다.</p>
+        </div>
+        <div class="component-card soft-yellow">
+          <div class="icon">M</div>
+          <h3>Manifest</h3>
+          <p>안드로이드 시스템이 앱을 이해하기 위한 선언 파일입니다. 시작 화면과 권한이 여기서 결정됩니다.</p>
+        </div>
+      </div>
+      <div class="code">예: "앱 아이콘을 눌렀을 때 MainActivity를 시작해 주세요"
+AndroidManifest.xml ── declares ──> MainActivity</div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">3. Application Lifecycle</div>
+      <h2>아이콘 클릭부터 첫 화면이 뜨기까지</h2>
+      <div class="sequence">
+        <div class="step">
+          <div class="num">1</div>
+          <h3>아이콘 클릭</h3>
+          <p>Launcher가 앱 실행 요청을 안드로이드 시스템에 전달합니다.</p>
+        </div>
+        <div class="step">
+          <div class="num">2</div>
+          <h3>Manifest 확인</h3>
+          <p>시스템은 어떤 Activity가 시작점인지 확인합니다.</p>
+        </div>
+        <div class="step">
+          <div class="num">3</div>
+          <h3>Process 생성</h3>
+          <p>앱 전용 Linux 프로세스와 런타임이 준비됩니다.</p>
+        </div>
+        <div class="step">
+          <div class="num">4</div>
+          <h3>Activity 생성</h3>
+          <p><code>onCreate()</code>가 호출되고 앱 화면 구성이 시작됩니다.</p>
+        </div>
+        <div class="step">
+          <div class="num">5</div>
+          <h3>UI 표시</h3>
+          <p>Compose 또는 XML View가 화면에 그려집니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">4. Key Components</div>
+      <h2>안드로이드 4대 컴포넌트</h2>
+      <div class="grid-2">
+        <div class="stack">
+          <div class="component-card">
+            <div class="icon">A</div>
+            <h3>Activity</h3>
+            <p>사용자가 직접 보는 화면 단위입니다. 대부분의 앱은 Activity에서 첫 화면을 시작합니다.</p>
+          </div>
+          <div class="component-card">
+            <div class="icon">S</div>
+            <h3>Service</h3>
+            <p>화면 없이 오래 실행되는 작업입니다. 음악 재생, 위치 추적, 백그라운드 업로드에 쓰입니다.</p>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="component-card">
+            <div class="icon">B</div>
+            <h3>Broadcast Receiver</h3>
+            <p>시스템이나 다른 앱에서 발생한 이벤트를 받습니다. 부팅 완료, 배터리 변화 같은 신호를 처리합니다.</p>
+          </div>
+          <div class="component-card">
+            <div class="icon">C</div>
+            <h3>Content Provider</h3>
+            <p>앱 간 데이터를 안전하게 공유하는 통로입니다. 연락처, 미디어 저장소 접근이 대표적입니다.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">5. How it Runs</div>
+      <h2>Gradle은 소스 코드를 설치 가능한 앱으로 포장합니다</h2>
+      <div class="flow">
+        <div class="flow-card soft-blue">
+          <h3>1. Source</h3>
+          <p>Kotlin 코드, 리소스, Manifest, 외부 라이브러리를 모읍니다.</p>
+          <pre class="code">MainActivity.kt
+res/drawable
+AndroidManifest.xml</pre>
+        </div>
+        <div class="flow-card soft-green">
+          <h3>2. Build</h3>
+          <p>Gradle과 Android Gradle Plugin이 컴파일, 리소스 병합, 서명을 수행합니다.</p>
+          <pre class="code">./gradlew assembleDebug
+Kotlin → bytecode
+res → compiled resources</pre>
+        </div>
+        <div class="flow-card soft-yellow">
+          <h3>3. Package & Run</h3>
+          <p>결과물이 APK/AAB로 만들어지고 디바이스에 설치되어 실행됩니다.</p>
+          <pre class="code">app-debug.apk
+adb install
+Launcher → Activity</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">Wrap-up</div>
+      <h2>안드로이드 프로젝트를 읽는 순서</h2>
+      <div class="grid-2">
+        <div class="panel soft-green">
+          <h3>처음 보는 프로젝트라면</h3>
+          <ol>
+            <li><strong>settings.gradle</strong>로 모듈 확인</li>
+            <li><strong>app/build.gradle</strong>로 기술 스택 확인</li>
+            <li><strong>AndroidManifest.xml</strong>로 시작점 확인</li>
+            <li><strong>MainActivity</strong>에서 화면 흐름 확인</li>
+            <li><strong>res</strong>에서 디자인 재료 확인</li>
+          </ol>
+        </div>
+        <pre class="tree">읽기 순서
+┌─ 프로젝트 전체
+├─ Gradle 설정
+├─ Manifest 시작점
+├─ Activity / UI
+├─ 데이터 모델
+└─ 기능별 서비스 코드</pre>
+      </div>
+    </section>
+
+    <div class="footer">
+      <span>← / → 또는 화면 클릭으로 이동</span>
+      <span id="counter">1 / 7</span>
+    </div>
+    <div class="progress"><span id="progress"></span></div>
+    <div class="nav">
+      <button id="prev" type="button">←</button>
+      <button id="next" type="button">→</button>
+    </div>
+  </main>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const progress = document.getElementById("progress");
+    const counter = document.getElementById("counter");
+    let index = 0;
+
+    function show(nextIndex) {
+      index = Math.max(0, Math.min(slides.length - 1, nextIndex));
+      slides.forEach((slide, i) => slide.classList.toggle("active", i === index));
+      progress.style.width = `${((index + 1) / slides.length) * 100}%`;
+      counter.textContent = `${index + 1} / ${slides.length}`;
+    }
+
+    function next() { show(index + 1); }
+    function prev() { show(index - 1); }
+
+    document.getElementById("next").addEventListener("click", (event) => {
+      event.stopPropagation();
+      next();
+    });
+    document.getElementById("prev").addEventListener("click", (event) => {
+      event.stopPropagation();
+      prev();
+    });
+    document.getElementById("deck").addEventListener("click", next);
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === " " || event.key === "PageDown") next();
+      if (event.key === "ArrowLeft" || event.key === "PageUp") prev();
+      if (event.key === "Home") show(0);
+      if (event.key === "End") show(slides.length - 1);
+    });
+    show(0);
+  </script>
+</body>
+</html>

@@ -16,10 +16,12 @@ data class MotionProject(
     val cropScale: Float = 0.72f,
     val targetBox: TargetBox? = null,
     val targetTimeMs: Long = 0,
+    val referenceBoxes: List<TimedTargetBox> = emptyList(),
     val keyframes: List<CropKeyframe> = emptyList(),
     val manualKeyframes: List<CropKeyframe> = emptyList(),
     val bodyLandmarks: List<UserBodyLandmark> = emptyList(),
     val poseDebugFrames: List<PoseDebugFrame> = emptyList(),
+    val refineSampleMultiplier: Int = 1,
     val analysisProgress: Float = 0f,
     val analysisMessage: String = ""
 )
@@ -28,10 +30,11 @@ enum class EditorStep(val label: String) {
     Import("1. Import"),
     Trim("2. Trim"),
     FrameTarget("3. Frame & Target"),
-    Analyze("4. Analyze"),
-    Preview("5. Preview"),
-    Keyframes("6. Keyframes"),
-    Export("7. Export")
+    Reference("4. Reference"),
+    Analyze("5. Analyze"),
+    Preview("6. Preview"),
+    Keyframes("7. Keyframes"),
+    Export("8. Export")
 }
 
 enum class CropAspect(val label: String, val width: Int, val height: Int) {
@@ -46,6 +49,11 @@ data class TargetBox(
     val y: Float,
     val width: Float,
     val height: Float
+)
+
+data class TimedTargetBox(
+    val timeMs: Long,
+    val box: TargetBox
 )
 
 data class CropKeyframe(

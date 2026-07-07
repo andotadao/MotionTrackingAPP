@@ -1,0 +1,1498 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MotionTrackingAPP 코드리뷰형 상세 분석</title>
+  <style>
+    :root {
+      --bg: #fbfefb;
+      --paper: #ffffff;
+      --ink: #1f2933;
+      --muted: #667085;
+      --subtle: #8a756b;
+      --line: #e4d8cf;
+      --line-strong: #d0b8ac;
+      --almond: #d0b8ac;
+      --petal: #f3d8c7;
+      --linen: #efe5dc;
+      --porcelain: #fbfefb;
+      --accent: #2563eb;
+      --green: #2f8f5b;
+      --cyan: #0891b2;
+      --coral: #dc6b54;
+      --code: #172033;
+      --soft-blue: #eef5ff;
+      --soft-green: #eaf8f0;
+      --shadow: 0 26px 76px rgba(31, 41, 51, 0.15);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background:
+        radial-gradient(circle at 10% 8%, rgba(243, 216, 199, 0.68), transparent 34%),
+        radial-gradient(circle at 90% 12%, rgba(37, 99, 235, 0.10), transparent 30%),
+        linear-gradient(135deg, #ffffff 0%, var(--porcelain) 45%, #f7eee8 100%);
+      color: var(--ink);
+      font-family: Pretendard, "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    .deck {
+      width: min(100vw, calc(100vh * 16 / 9));
+      aspect-ratio: 16 / 9;
+      position: relative;
+      overflow: hidden;
+      background: var(--paper);
+      box-shadow: var(--shadow);
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      display: none;
+      padding: 48px 62px 50px;
+    }
+
+    .slide.active {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      animation: fade 170ms ease-out;
+    }
+
+    @keyframes fade {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    h1, h2, h3, p { margin: 0; }
+
+    h1 {
+      font-size: 62px;
+      line-height: 1.08;
+      letter-spacing: 0;
+      max-width: 1100px;
+    }
+
+    h2 {
+      font-size: 43px;
+      line-height: 1.15;
+      letter-spacing: 0;
+      word-break: keep-all;
+    }
+
+    h3 {
+      font-size: 23px;
+      line-height: 1.28;
+      word-break: keep-all;
+    }
+
+    p, li {
+      font-size: 20px;
+      line-height: 1.48;
+      color: var(--muted);
+      word-break: keep-all;
+    }
+
+    ul, ol { margin: 0; padding-left: 26px; }
+    strong { color: var(--ink); }
+    code { font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace; }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: 19px;
+      line-height: 1.2;
+      font-weight: 900;
+      letter-spacing: 0;
+    }
+
+    .subtitle {
+      font-size: 27px;
+      line-height: 1.42;
+      color: var(--muted);
+      max-width: 1080px;
+    }
+
+    .note {
+      font-size: 18px;
+      color: var(--subtle);
+      font-weight: 800;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: 0.94fr 1.06fr;
+      gap: 22px;
+      min-height: 0;
+      flex: 1;
+      align-items: stretch;
+    }
+
+    .grid-2.equal { grid-template-columns: 1fr 1fr; }
+    .grid-2.wide-left { grid-template-columns: 1.14fr 0.86fr; }
+    .grid-2.wide-right { grid-template-columns: 0.82fr 1.18fr; }
+
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 16px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .grid-4 {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 14px;
+      flex: 1;
+      min-height: 0;
+    }
+
+    .stack {
+      display: grid;
+      gap: 13px;
+      align-content: start;
+      min-height: 0;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: white;
+      padding: 18px;
+      min-height: 0;
+    }
+
+    .panel h3 + p,
+    .panel h3 + ul,
+    .panel h3 + ol { margin-top: 8px; }
+
+    .soft-petal { background: var(--petal); border-color: #e5bfae; }
+    .soft-linen { background: var(--linen); border-color: #ddd0c4; }
+    .soft-green { background: var(--soft-green); border-color: #c8e9d6; }
+    .soft-blue { background: var(--soft-blue); border-color: #cfe0ff; }
+    .soft-white { background: rgba(255,255,255,0.76); }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+
+    .chip {
+      font-size: 18px;
+      font-weight: 900;
+      border-radius: 999px;
+      padding: 8px 13px;
+      color: var(--accent);
+      background: #edf4ff;
+      border: 1px solid #cfe0ff;
+    }
+
+    .arch,
+    .code {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      color: var(--code);
+      white-space: pre-wrap;
+      background: #fbfcfe;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      padding: 17px;
+      margin: 0;
+      overflow: hidden;
+    }
+
+    .arch {
+      font-size: 18px;
+      line-height: 1.46;
+      height: 100%;
+    }
+
+    .code {
+      font-size: 15px;
+      line-height: 1.43;
+    }
+
+    .code.large { font-size: 17px; }
+    .code.small { font-size: 13px; line-height: 1.38; }
+
+    .file-card {
+      display: grid;
+      gap: 7px;
+      border-radius: 17px;
+      border: 1px solid var(--line);
+      background: white;
+      padding: 15px;
+    }
+
+    .file-card h3 {
+      font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      font-size: 18px;
+      color: #1d2b4f;
+    }
+
+    .file-card p {
+      font-size: 17px;
+      line-height: 1.42;
+    }
+
+    .flow-line {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 9px;
+      align-items: stretch;
+      flex: 1;
+    }
+
+    .flow-line.six { grid-template-columns: repeat(6, 1fr); }
+
+    .stage {
+      border-radius: 17px;
+      border: 1px solid var(--line);
+      background: white;
+      padding: 14px 12px;
+      display: grid;
+      align-content: start;
+      gap: 8px;
+      position: relative;
+      min-height: 160px;
+    }
+
+    .stage::after {
+      content: "→";
+      position: absolute;
+      right: -14px;
+      top: 40%;
+      color: var(--accent);
+      font-size: 27px;
+      font-weight: 900;
+      z-index: 3;
+    }
+
+    .stage:last-child::after { display: none; }
+    .stage h3 { font-size: 19px; }
+    .stage p { font-size: 16px; line-height: 1.35; }
+
+    .badge {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      color: white;
+      background: linear-gradient(135deg, var(--accent), var(--green));
+      font-size: 17px;
+      font-weight: 900;
+    }
+
+    .matrix {
+      display: grid;
+      grid-template-columns: 0.82fr 1.18fr;
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      overflow: hidden;
+      background: white;
+    }
+
+    .matrix div {
+      padding: 13px 15px;
+      border-bottom: 1px solid var(--line);
+      font-size: 18px;
+      line-height: 1.36;
+    }
+
+    .matrix div:nth-child(2n-1) {
+      font-weight: 900;
+      background: var(--linen);
+      color: var(--ink);
+    }
+
+    .matrix div:nth-last-child(-n+2) { border-bottom: 0; }
+
+    .sequence {
+      display: grid;
+      gap: 9px;
+      align-content: center;
+      height: 100%;
+    }
+
+    .seq-row {
+      display: grid;
+      grid-template-columns: 130px 1fr;
+      gap: 12px;
+      align-items: center;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 12px;
+      background: #fff;
+    }
+
+    .seq-row .label {
+      border-radius: 14px;
+      background: var(--accent);
+      color: white;
+      padding: 10px;
+      text-align: center;
+      font-size: 17px;
+      font-weight: 900;
+    }
+
+    .seq-row p { font-size: 17px; }
+
+    .phone {
+      width: 284px;
+      height: 548px;
+      justify-self: center;
+      align-self: center;
+      border-radius: 38px;
+      background: #111827;
+      padding: 14px;
+      box-shadow: inset 0 0 0 2px #283447, 0 18px 44px rgba(16, 24, 40, 0.18);
+    }
+
+    .phone-screen {
+      height: 100%;
+      border-radius: 28px;
+      background: linear-gradient(180deg, #fff 0%, var(--porcelain) 55%, var(--linen) 100%);
+      overflow: hidden;
+      display: grid;
+      grid-template-rows: 1fr auto;
+    }
+
+    .mock-video {
+      margin: 13px;
+      border-radius: 20px;
+      background:
+        linear-gradient(135deg, rgba(31, 41, 51, 0.72), rgba(31, 41, 51, 0.24)),
+        repeating-linear-gradient(45deg, #4a5568 0 18px, #374151 18px 36px);
+      position: relative;
+    }
+
+    .crop-box {
+      position: absolute;
+      left: 30%;
+      top: 10%;
+      width: 42%;
+      height: 76%;
+      border: 4px solid #38bdf8;
+      border-radius: 16px;
+      background: rgba(56, 189, 248, 0.10);
+    }
+
+    .dot {
+      position: absolute;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #22c55e;
+      border: 3px solid white;
+    }
+
+    .mock-controls {
+      padding: 13px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .bar {
+      height: 12px;
+      border-radius: 999px;
+      background: #e5e7eb;
+      overflow: hidden;
+    }
+
+    .bar span {
+      display: block;
+      height: 100%;
+      width: 58%;
+      background: linear-gradient(90deg, var(--accent), var(--green));
+    }
+
+    .chart {
+      border: 1px solid var(--line);
+      border-radius: 20px;
+      background: linear-gradient(180deg, #fff, #fbfcfe);
+      padding: 18px;
+      height: 100%;
+      display: grid;
+      grid-template-rows: auto 1fr;
+      gap: 10px;
+    }
+
+    .bars {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 14px;
+      align-items: end;
+      min-height: 250px;
+      border-left: 2px solid var(--line);
+      border-bottom: 2px solid var(--line);
+      padding: 14px 16px 0;
+    }
+
+    .bar-col {
+      display: grid;
+      align-items: end;
+      gap: 8px;
+      height: 100%;
+      text-align: center;
+      color: var(--muted);
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    .bar-fill {
+      border-radius: 12px 12px 0 0;
+      background: linear-gradient(180deg, var(--accent), var(--green));
+      min-height: 18px;
+    }
+
+    .pipeline {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+      height: 100%;
+    }
+
+    .node {
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      padding: 13px;
+      background: white;
+      display: grid;
+      gap: 6px;
+      align-content: start;
+    }
+
+    .node h3 { font-size: 19px; }
+    .node p { font-size: 16px; line-height: 1.36; }
+
+    .callout {
+      border-left: 7px solid var(--accent);
+      background: var(--soft-blue);
+      border-radius: 18px;
+      padding: 17px 20px;
+    }
+
+    .callout p {
+      color: #2a3b55;
+      font-size: 22px;
+      font-weight: 800;
+    }
+
+    .footer {
+      position: absolute;
+      left: 62px;
+      right: 62px;
+      bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #9a877c;
+      font-size: 15px;
+      font-weight: 800;
+      pointer-events: none;
+    }
+
+    .progress {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 6px;
+      background: #eee6df;
+    }
+
+    .progress span {
+      display: block;
+      width: 0;
+      height: 100%;
+      background: linear-gradient(90deg, var(--almond), var(--accent));
+      transition: width 180ms ease;
+    }
+
+    .nav {
+      position: absolute;
+      right: 22px;
+      bottom: 22px;
+      display: flex;
+      gap: 8px;
+      z-index: 10;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: white;
+      color: var(--ink);
+      border-radius: 12px;
+      font-size: 17px;
+      font-weight: 900;
+      padding: 9px 13px;
+      cursor: pointer;
+    }
+
+    .small-text p,
+    .small-text li { font-size: 17px; line-height: 1.42; }
+
+    .center { display: grid; place-items: center; text-align: center; }
+  </style>
+</head>
+<body>
+  <main class="deck" id="deck" aria-label="MotionTrackingAPP analysis presentation">
+    <section class="slide active">
+      <div class="eyebrow">Deck 2 · Application Code Review</div>
+      <h1>MotionTrackingAPP 코드 구조와 동작 원리 상세 분석</h1>
+      <p class="subtitle">처음 보는 Kotlin/Android 코드도 따라 읽을 수 있도록, 앱의 상태 모델, 화면 전환, MediaPipe 추적, Refine 재분석, Preview/Export까지 코드리뷰 수준으로 해부합니다.</p>
+      <div class="chip-row">
+        <span class="chip">Kotlin</span>
+        <span class="chip">Jetpack Compose</span>
+        <span class="chip">MediaPipe Pose Landmarker</span>
+        <span class="chip">Media3 Transformer</span>
+        <span class="chip">Refine ROI Re-analysis</span>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">0. Reading Goal</div>
+      <h2>이 자료는 “어디를 읽으면 무엇이 보이는가”를 안내합니다</h2>
+      <div class="grid-3">
+        <div class="panel soft-blue">
+          <h3>구조</h3>
+          <p>프로젝트가 어떤 파일로 나뉘고, 각 파일이 앱의 어느 책임을 갖는지 먼저 잡습니다.</p>
+        </div>
+        <div class="panel soft-green">
+          <h3>흐름</h3>
+          <p>사용자의 Import부터 Export까지 UI 흐름이 코드 상태값으로 어떻게 이어지는지 봅니다.</p>
+        </div>
+        <div class="panel soft-linen">
+          <h3>핵심 알고리즘</h3>
+          <p>MediaPipe 결과를 그냥 쓰지 않고, 6점 기준값·ROI·보간·스무딩으로 crop path를 만드는 방식을 읽습니다.</p>
+        </div>
+      </div>
+      <div class="callout"><p>핵심 질문: 이 앱은 “영상”을 바로 수정하는 것이 아니라, 먼저 시간별 CropKeyframe 지도를 만든 뒤 preview/export에 공유합니다.</p></div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">1. Product Summary</div>
+      <h2>사용자가 보는 기능은 8단계, 코드에서는 하나의 상태 머신입니다</h2>
+      <div class="flow-line">
+        <div class="stage"><div class="badge">1</div><h3>Import</h3><p>원본 영상 URI와 메타데이터를 읽습니다.</p></div>
+        <div class="stage"><div class="badge">2</div><h3>Trim</h3><p>사용할 시작/끝 시간을 결정합니다.</p></div>
+        <div class="stage"><div class="badge">3</div><h3>Frame</h3><p>비율, 크기, 6점 기준값을 지정합니다.</p></div>
+        <div class="stage"><div class="badge">4</div><h3>Reference</h3><p>선택적으로 중간 인물 영역을 추가합니다.</p></div>
+        <div class="stage"><div class="badge">5</div><h3>Analyze</h3><p>시간별 crop center를 계산합니다.</p></div>
+        <div class="stage"><div class="badge">6</div><h3>Preview</h3><p>crop path를 영상에 적용해 검토합니다.</p></div>
+        <div class="stage"><div class="badge">7</div><h3>Export</h3><p>같은 path로 MP4를 렌더링합니다.</p></div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">2. Project Map</div>
+      <h2>파일 구조를 먼저 머릿속에 넣고 들어갑니다</h2>
+      <div class="grid-2">
+        <div class="stack">
+          <div class="file-card"><h3>MainActivity.kt</h3><p>화면 전환, 사용자 입력, preview/refine/export UI를 모두 조립하는 Compose 중심 파일입니다.</p></div>
+          <div class="file-card"><h3>video/MotionProject.kt</h3><p>앱 상태와 데이터 계약을 정의합니다. Kotlin data class가 상태 저장소 역할을 합니다.</p></div>
+          <div class="file-card"><h3>video/MediaPipePoseTrackingAnalyzer.kt</h3><p>실기기에서 우선 실행되는 핵심 분석기입니다. 6점 기준값, reference box, local refine을 처리합니다.</p></div>
+          <div class="file-card"><h3>video/DynamicCropExporter.kt</h3><p>Media3 Transformer로 최종 MP4를 만들고 갤러리에 저장합니다.</p></div>
+        </div>
+        <pre class="arch">app/src/main/
+├── AndroidManifest.xml
+├── assets/
+│   └── pose_landmarker_lite.task
+├── java/com/motiontrackingapp/
+│   ├── MainActivity.kt
+│   ├── ui/Theme.kt
+│   └── video/
+│       ├── MotionProject.kt
+│       ├── MediaPipePoseTrackingAnalyzer.kt
+│       ├── PoseTrackingAnalyzer.kt
+│       ├── TemplateTrackingAnalyzer.kt
+│       ├── TrackingPipeline.kt
+│       ├── DynamicCropExporter.kt
+│       └── DynamicCropMatrixTransformation.kt
+└── res/
+    ├── drawable-nodpi/ analyze holds, illustrations
+    ├── mipmap-*/ launcher icons
+    └── values/ strings, themes</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">3. Dependencies</div>
+      <h2>사용된 주요 Android/API 스택</h2>
+      <div class="grid-2 wide-left">
+        <div class="matrix">
+          <div>Jetpack Compose</div><div>선언형 UI. 화면은 state가 바뀌면 자동으로 다시 그려집니다.</div>
+          <div>MediaPipe Tasks Vision</div><div>PoseLandmarker VIDEO_MODE로 33개 신체 landmark를 얻습니다.</div>
+          <div>Media3 ExoPlayer</div><div>Preview 화면에서 원본/크롭 시뮬레이션을 재생합니다.</div>
+          <div>Media3 Transformer</div><div>Export 단계에서 실제 MP4 파일을 렌더링합니다.</div>
+          <div>MediaStore</div><div>완성 파일을 Android 갤러리 앱에서 볼 수 있게 저장합니다.</div>
+          <div>MediaMetadataRetriever</div><div>분석·썸네일·프레임 추출에 사용됩니다.</div>
+        </div>
+        <pre class="code">dependencies {
+  implementation(libs.androidx.activity.compose)
+  implementation(libs.androidx.compose.material3)
+  implementation(libs.media3.exoplayer)
+  implementation(libs.media3.transformer)
+  implementation(libs.mediapipe.tasks.vision)
+  implementation(libs.mlkitPoseDetection)
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">4. Kotlin Reading Primer</div>
+      <h2>이 코드에서 자주 나오는 Kotlin 문법</h2>
+      <div class="grid-3">
+        <div class="panel">
+          <h3><code>data class</code></h3>
+          <p>값을 담는 모델입니다. <code>copy()</code>로 일부 필드만 바꾼 새 객체를 만들 수 있습니다.</p>
+          <pre class="code small">project = project.copy(step = EditorStep.Trim)</pre>
+        </div>
+        <div class="panel">
+          <h3><code>enum class</code></h3>
+          <p>정해진 선택지입니다. 화면 단계, crop 비율, body landmark 종류를 표현합니다.</p>
+          <pre class="code small">enum class EditorStep { Import, Trim, Analyze }</pre>
+        </div>
+        <div class="panel">
+          <h3><code>suspend</code></h3>
+          <p>오래 걸리는 작업을 UI thread 밖에서 안전하게 실행하기 위해 coroutine과 함께 씁니다.</p>
+          <pre class="code small">withContext(Dispatchers.Default) { analyze() }</pre>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">5. State Model</div>
+      <h2><code>MotionProject</code>는 앱 전체의 현재 작업 상태입니다</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>이 모델이 중요한 이유</h3>
+          <ul>
+            <li>화면 전환: <code>step</code>이 현재 화면을 결정합니다.</li>
+            <li>영상 설정: <code>sourceUri</code>, <code>durationMs</code>, <code>trimStartMs</code>, <code>trimEndMs</code></li>
+            <li>크롭 설정: <code>aspect</code>, <code>cropScale</code>, <code>targetBox</code></li>
+            <li>분석 결과: <code>keyframes</code>, <code>poseDebugFrames</code></li>
+            <li>사용자 보정: <code>manualKeyframes</code>, <code>referenceBoxes</code>, <code>bodyLandmarks</code></li>
+          </ul>
+        </div>
+        <pre class="code">data class MotionProject(
+  val sourceUri: Uri? = null,
+  val durationMs: Long = 0,
+  val step: EditorStep = EditorStep.Import,
+  val trimStartMs: Long = 0,
+  val trimEndMs: Long = 0,
+  val aspect: CropAspect = CropAspect.VerticalShorts,
+  val cropScale: Float = 0.72f,
+  val targetBox: TargetBox? = null,
+  val referenceBoxes: List&lt;TimedTargetBox&gt; = emptyList(),
+  val keyframes: List&lt;CropKeyframe&gt; = emptyList(),
+  val manualKeyframes: List&lt;CropKeyframe&gt; = emptyList(),
+  val bodyLandmarks: List&lt;UserBodyLandmark&gt; = emptyList(),
+  val refineSampleMultiplier: Int = 1
+)</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">6. Core Contract</div>
+      <h2><code>CropKeyframe</code>이 이 앱의 핵심 산출물입니다</h2>
+      <div class="grid-2 wide-right">
+        <div class="stack">
+          <div class="panel soft-blue"><h3><code>timeMs</code></h3><p>원본 영상 기준의 절대 시간입니다.</p></div>
+          <div class="panel soft-green"><h3><code>centerX / centerY</code></h3><p>0~1 정규화 좌표입니다. 0.5, 0.5면 영상 중앙입니다.</p></div>
+          <div class="panel soft-linen"><h3><code>scale</code></h3><p>사용자가 정한 crop size입니다. 분석 중 임의로 바꾸지 않도록 유지합니다.</p></div>
+        </div>
+        <pre class="arch">CropKeyframe[]
+│
+├─ Preview
+│  └─ 현재 재생 시간에 맞는 keyframe을 보간
+│
+├─ Refine
+│  └─ manual anchor로 keyframe 추가/재분석
+│
+└─ Export
+   └─ Media3 matrix transform에 동일하게 적용
+
+좋은 설계 포인트:
+preview에서 본 것과 export 결과가 같은 데이터 계약을 공유합니다.</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">7. Entry Point</div>
+      <h2>앱 시작점은 <code>MainActivity.onCreate()</code>입니다</h2>
+      <div class="grid-2">
+        <div class="sequence">
+          <div class="seq-row"><div class="label">OS</div><p>사용자가 앱 아이콘을 누르면 Android가 launcher Activity를 시작합니다.</p></div>
+          <div class="seq-row"><div class="label">Activity</div><p><code>onCreate()</code>에서 전체화면 immersive mode와 Compose content를 설정합니다.</p></div>
+          <div class="seq-row"><div class="label">Compose</div><p><code>MotionTrackTheme</code> 안에서 <code>MotionTrackApp()</code>이 호출됩니다.</p></div>
+          <div class="seq-row"><div class="label">State</div><p><code>remember { mutableStateOf(MotionProject()) }</code>가 첫 화면 상태를 만듭니다.</p></div>
+        </div>
+        <pre class="code large">class MainActivity : ComponentActivity() {
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    enterImmersiveMode()
+    setContent {
+      MotionTrackTheme {
+        MotionTrackApp()
+      }
+    }
+  }
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">8. Compose State Machine</div>
+      <h2><code>when(project.step)</code>이 화면 라우터입니다</h2>
+      <div class="grid-2">
+        <pre class="code">when (project.step) {
+  EditorStep.Import -> ImportScreen(...)
+  EditorStep.Trim -> TrimScreen(...)
+  EditorStep.FrameTarget -> FrameTargetScreen(...)
+  EditorStep.Reference -> ReferenceBoxScreen(...)
+  EditorStep.Analyze -> AnalyzeScreen(...)
+  EditorStep.Preview -> PreviewScreen(...)
+  EditorStep.Keyframes -> KeyframeScreen(...)
+  EditorStep.Export -> ExportScreen(...)
+}</pre>
+        <div class="panel">
+          <h3>처음 보는 사람에게 중요한 해석</h3>
+          <ul>
+            <li>Android의 Fragment/Activity 여러 개로 나누지 않았습니다.</li>
+            <li>하나의 Activity 안에서 Compose state로 화면을 교체합니다.</li>
+            <li>화면 이동은 대부분 <code>project = project.copy(step = ...)</code>입니다.</li>
+            <li>이 방식은 상태 흐름을 한 파일에서 추적하기 쉽지만, 파일이 커질 수 있습니다.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">9. Import & Trim</div>
+      <h2>영상 선택 후 메타데이터와 썸네일 타임라인을 만듭니다</h2>
+      <div class="grid-2">
+        <div class="stack">
+          <div class="panel soft-green">
+            <h3>Import</h3>
+            <p><code>ActivityResultContracts.GetContent()</code>로 시스템 영상 선택기를 열고, 선택된 URI를 <code>MotionProject</code>에 저장합니다.</p>
+          </div>
+          <div class="panel soft-blue">
+            <h3>Trim</h3>
+            <p><code>MediaMetadataRetriever</code>로 여러 시점의 프레임을 추출해 썸네일 스트립을 만들고, 시작/끝 handle을 이동합니다.</p>
+          </div>
+        </div>
+        <pre class="code">val picker = rememberLauncherForActivityResult(
+  ActivityResultContracts.GetContent()
+) { uri ->
+  if (uri != null) {
+    val videoInfo = readVideoInfo(context, uri)
+    project = project.copy(
+      sourceUri = uri,
+      durationMs = videoInfo.durationMs,
+      sourceWidth = videoInfo.width,
+      sourceHeight = videoInfo.height,
+      step = EditorStep.Trim,
+      trimStartMs = 0,
+      trimEndMs = videoInfo.durationMs
+    )
+  }
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">10. Frame & Target</div>
+      <h2>6점 입력은 “신체 위치의 기준 좌표계”를 만듭니다</h2>
+      <div class="grid-2">
+        <div class="phone">
+          <div class="phone-screen">
+            <div class="mock-video">
+              <div class="crop-box"></div>
+              <span class="dot" style="left:45%;top:24%"></span>
+              <span class="dot" style="left:46%;top:40%"></span>
+              <span class="dot" style="left:30%;top:47%"></span>
+              <span class="dot" style="left:60%;top:48%"></span>
+              <span class="dot" style="left:36%;top:70%"></span>
+              <span class="dot" style="left:58%;top:71%"></span>
+            </div>
+            <div class="mock-controls"><div class="bar"><span style="width:70%"></span></div><div class="bar"><span style="width:42%"></span></div></div>
+          </div>
+        </div>
+        <div class="stack">
+          <div class="panel"><h3>사용자가 지정하는 것</h3><p>얼굴, 몸통, 왼손, 오른손, 왼발, 오른발의 대략적인 위치입니다. 모든 점이 완벽할 필요는 없지만, 사람의 중심과 상대 배치를 알려주는 기준이 됩니다.</p></div>
+          <pre class="code">data class UserBodyLandmark(
+  val kind: BodyLandmarkKind,
+  val timeMs: Long,
+  val x: Float,
+  val y: Float
+)</pre>
+          <div class="panel soft-linen"><h3>좌표 규칙</h3><p>점 좌표는 화면 픽셀이 아니라 원본 영상 안에서의 0~1 정규화 좌표로 저장됩니다. 그래서 화면 크기가 달라도 분석에는 같은 의미로 쓰입니다.</p></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">11. Reference Box</div>
+      <h2>추가 reference는 “이 시간엔 이 박스 안에서 사람을 찾아라”라는 힌트입니다</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>왜 필요한가?</h3>
+          <p>클라이밍 영상은 사람이 홀드, 벽, 볼륨 뒤로 가려지고 동작도 빠릅니다. 최초 6점만으로 긴 영상을 전부 안정적으로 따라가기 어려울 수 있으므로 중간 지점의 인물 영역을 추가로 제한합니다.</p>
+          <ul>
+            <li><code>TimedTargetBox</code>: 특정 시간의 reference 영역</li>
+            <li><code>detectReferenceRoiSamples()</code>: 해당 박스를 crop해 MediaPipe 실행</li>
+            <li><code>anchorConstraintRegions()</code>: 바깥쪽 오인식을 거르는 제약</li>
+          </ul>
+        </div>
+        <pre class="arch">ReferenceBoxScreen
+└─ 사용자가 프레임 이동
+   └─ 박스를 드래그로 지정
+      └─ MotionProject.referenceBoxes += TimedTargetBox
+         │
+         ▼
+Analyze
+├─ full-frame pose
+├─ reference ROI pose
+└─ reference ROI가 있으면 preferred sample로 병합</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">12. Analyze Overview</div>
+      <h2>분석 단계는 세 겹의 안전망을 갖습니다</h2>
+      <div class="grid-3">
+        <div class="panel soft-blue"><h3>1. MediaPipe</h3><p>실제 Galaxy arm64 환경에서 우선 실행됩니다. 33개 landmark와 visibility를 활용합니다.</p></div>
+        <div class="panel soft-green"><h3>2. ML Kit Pose</h3><p>MediaPipe가 실패하거나 지원되지 않을 때 fallback으로 pose 기반 추적을 시도합니다.</p></div>
+        <div class="panel soft-linen"><h3>3. Template</h3><p>pose가 드문 경우 움직임/템플릿 기반으로 최소한의 추적 결과를 만들기 위한 fallback입니다.</p></div>
+      </div>
+      <pre class="code">val mediaPipeResult = MediaPipePoseTrackingAnalyzer().analyze(context, project)
+if (mediaPipeResult.cropKeyframes.size >= 4) return mediaPipeResult
+
+val poseResult = PoseTrackingAnalyzer().analyze(context, project)
+if (poseResult.cropKeyframes.size >= 4) return poseResult
+
+return TemplateTrackingAnalyzer().analyze(context, project)</pre>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">13. MediaPipe Setup</div>
+      <h2>Pose Landmarker는 VIDEO_MODE로 시간 순서 프레임을 분석합니다</h2>
+      <div class="grid-2">
+        <pre class="code">private fun createPoseLandmarker(context: Context): PoseLandmarker {
+  val baseOptions = BaseOptions.builder()
+    .setModelAssetPath("pose_landmarker_lite.task")
+    .build()
+  val options = PoseLandmarker.PoseLandmarkerOptions.builder()
+    .setBaseOptions(baseOptions)
+    .setRunningMode(RunningMode.VIDEO)
+    .setMinPoseDetectionConfidence(0.45f)
+    .setMinPosePresenceConfidence(0.45f)
+    .setMinTrackingConfidence(0.42f)
+    .build()
+  return PoseLandmarker.createFromOptions(context, options)
+}</pre>
+        <div class="panel">
+          <h3>코드 해석</h3>
+          <ul>
+            <li><strong>model asset</strong>: <code>assets/pose_landmarker_lite.task</code> 모델 파일</li>
+            <li><strong>VIDEO_MODE</strong>: 각 프레임의 timestamp를 넣어 영상 분석처럼 처리</li>
+            <li><strong>confidence threshold</strong>: 너무 낮은 pose 후보를 줄이는 장치</li>
+            <li><strong>주의</strong>: 현재 코드는 emulator/runtime에 따라 MediaPipe를 건너뛰도록 방어합니다.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">14. Runtime Guard</div>
+      <h2>MediaPipe는 현재 실기기 arm64에서만 우선 사용합니다</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>왜 이런 방어가 있나?</h3>
+          <p>MediaPipe native runtime은 emulator ABI나 기기 환경에 따라 crash가 날 수 있습니다. 실제 테스트 기준이 Galaxy라면 arm64 실기기에서만 MediaPipe를 켜고, emulator는 fallback 분석기로 넘기는 편이 안정적입니다.</p>
+        </div>
+        <pre class="code">fun isSupportedRuntime(): Boolean {
+  val abis = Build.SUPPORTED_ABIS.joinToString(",").lowercase()
+  val isEmulator = fingerprint.contains("generic") ||
+    model.contains("sdk") ||
+    product.contains("emulator")
+  val isArm64 = abis.contains("arm64-v8a")
+  return isArm64 && !isEmulator
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">15. Sampling Strategy</div>
+      <h2>분석 속도와 정확도는 샘플링 간격이 좌우합니다</h2>
+      <div class="grid-2">
+        <div class="chart">
+          <h3>현재 의도된 샘플링 강도</h3>
+          <div class="bars">
+            <div class="bar-col"><div class="bar-fill" style="height:48%"></div><span>first<br>380ms</span></div>
+            <div class="bar-col"><div class="bar-fill" style="height:72%"></div><span>refine<br>250ms</span></div>
+            <div class="bar-col"><div class="bar-fill" style="height:92%"></div><span>2x<br>190ms</span></div>
+            <div class="bar-col"><div class="bar-fill" style="height:100%"></div><span>patch 2x<br>125ms</span></div>
+            <div class="bar-col"><div class="bar-fill" style="height:34%"></div><span>reference<br>few boxes</span></div>
+          </div>
+        </div>
+        <pre class="code">private fun sampleTimes(
+  trimStartMs: Long,
+  trimEndMs: Long,
+  targetCount: Int = 160,
+  intervalMs: Long = 380L
+): List&lt;Long&gt; {
+  val durationMs = (trimEndMs - trimStartMs).coerceAtLeast(1L)
+  val count = max(
+    18,
+    min(targetCount, (durationMs / intervalMs).toInt().coerceAtLeast(18))
+  )
+  return List(count) { index ->
+    trimStartMs + durationMs * index / (count - 1)
+  }
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">16. Pose Sample Extraction</div>
+      <h2>각 샘플 시간마다 프레임을 꺼내고 landmark를 얻습니다</h2>
+      <div class="grid-2">
+        <pre class="code">private fun detectSamples(
+  retriever: MediaMetadataRetriever,
+  landmarker: PoseLandmarker,
+  timesMs: List&lt;Long&gt;
+): List&lt;PoseFrameSample&gt; {
+  return timesMs.mapNotNull { timeMs ->
+    val bitmap = retriever.frameAt(timeMs)?.scaledForPose()
+      ?: return@mapNotNull null
+    val result = landmarker.detectForVideo(
+      BitmapImageBuilder(bitmap).build(),
+      timeMs
+    )
+    val pose = result.toPoseSkeleton()
+      ?: return@mapNotNull PoseFrameSample(timeMs, null)
+    PoseFrameSample(timeMs, pose)
+  }
+}</pre>
+        <div class="panel">
+          <h3>핵심 흐름</h3>
+          <ol>
+            <li><code>MediaMetadataRetriever</code>로 특정 시간 프레임 추출</li>
+            <li>긴 변 기준 960px 이하로 축소해 분석 비용 절감</li>
+            <li><code>detectForVideo(image, timeMs)</code>로 MediaPipe 실행</li>
+            <li>결과를 앱 내부 모델 <code>PoseSkeleton</code>으로 변환</li>
+          </ol>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">17. 33 Landmarks → 6 Body Parts</div>
+      <h2>MediaPipe의 33점을 앱이 쓰기 좋은 6개 부위로 요약합니다</h2>
+      <div class="grid-2 wide-right">
+        <div class="matrix">
+          <div>Face</div><div>nose index 0</div>
+          <div>Torso</div><div>left/right shoulder + hip 평균</div>
+          <div>LeftHand</div><div>left elbow + left wrist 평균</div>
+          <div>RightHand</div><div>right elbow + right wrist 평균</div>
+          <div>LeftFoot</div><div>left knee + left ankle 평균</div>
+          <div>RightFoot</div><div>right knee + right ankle 평균</div>
+        </div>
+        <pre class="code">private fun PoseSkeleton.part(kind: BodyLandmarkKind): LandmarkPoint? =
+  when (kind) {
+    Face -> nose
+    Torso -> averageOf(leftShoulder, rightShoulder, leftHip, rightHip)
+    LeftHand -> averageOf(leftElbow, leftWrist)
+    RightHand -> averageOf(rightElbow, rightWrist)
+    LeftFoot -> averageOf(leftKnee, leftAnkle)
+    RightFoot -> averageOf(rightKnee, rightAnkle)
+  }</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">18. Smart Anchor Guide</div>
+      <h2>사용자 6점은 기준 중심과 부위별 offset으로 저장됩니다</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>알고리즘 관점</h3>
+          <p>사용자가 찍은 6점을 “정답 좌표” 그대로 매 프레임에 복사하는 것이 아닙니다. seed frame에서 사람 중심을 계산하고, 각 부위가 중심에서 얼마나 떨어져 있는지 offset으로 기억합니다.</p>
+          <ul>
+            <li>seed center = torso와 face를 가중 조합</li>
+            <li>offset = bodyPart - center</li>
+            <li>bounds = 사용자가 찍은 신체 점들의 외곽 박스</li>
+            <li>seed keyframe은 반드시 결과에 병합</li>
+          </ul>
+        </div>
+        <pre class="arch">사용자 6점
+   │
+   ▼
+guidedCenter()
+   │
+   ├─ Face offset
+   ├─ Torso offset
+   ├─ LeftHand offset
+   ├─ RightHand offset
+   ├─ LeftFoot offset
+   └─ RightFoot offset
+   │
+   ▼
+SmartAnchorGuide(
+  seedTimeMs,
+  center,
+  offsets,
+  bounds,
+  seedKeyframe
+)</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">19. Center Estimation</div>
+      <h2>각 프레임의 중심은 여러 신체 부위의 weighted vote로 계산됩니다</h2>
+      <div class="grid-2">
+        <pre class="code">val predictedX = part.x - offset.dx
+val predictedY = part.y - offset.dy
+val motionDistance =
+  abs(predictedX - previous.centerX) +
+  abs(predictedY - previous.centerY)
+val motionScore = (1f - motionDistance / 0.55f).coerceIn(0f, 1f)
+val weight =
+  (visibility * 0.72f + motionScore * 0.28f) *
+  offset.visibility.coerceAtLeast(0.25f)</pre>
+        <div class="panel">
+          <h3>쉽게 말하면</h3>
+          <ul>
+            <li>보이는 부위는 더 믿습니다.</li>
+            <li>이전 프레임의 이동 방향과 너무 다른 부위는 덜 믿습니다.</li>
+            <li>손발이 가려져도 얼굴/몸통 등 남은 부위가 중심을 투표합니다.</li>
+            <li>신뢰도가 낮으면 이전 motion state 예측값으로 보완합니다.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">20. Constraint Regions</div>
+      <h2>오인식 방지를 위해 reference 주변 후보만 통과시킵니다</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>문제 상황</h3>
+          <p>벽, 홀드, 다른 물체 주변에서 MediaPipe가 엉뚱한 사람 형태를 잡거나, 사용자가 찍은 사람 바깥의 pose를 반환할 수 있습니다.</p>
+          <h3 style="margin-top:14px">해결 방향</h3>
+          <p>seed 6점, target box, reference boxes 주변 시간에는 pose의 중심이나 주요 부위가 해당 bounds 안에 있는지 검사합니다.</p>
+        </div>
+        <pre class="code">private fun PoseSkeleton.matches(bounds: Bounds): Boolean {
+  val parts = BodyLandmarkKind.values().mapNotNull { part(it) }
+  val expanded = bounds.expanded(0.20f)
+  val visible = parts.filter { it.visibility >= 0.25f }
+  val used = visible.ifEmpty { parts }
+  val insideCount = used.count {
+    it.x in expanded.left..expanded.right &&
+    it.y in expanded.top..expanded.bottom
+  }
+  val centerInside = weightedCenter(used) in expanded
+  return centerInside || insideCount >= 3
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">21. ROI Detection</div>
+      <h2>Refine과 Reference는 ROI crop으로 더 좁은 영역을 다시 봅니다</h2>
+      <div class="grid-2">
+        <pre class="arch">원본 프레임
+┌─────────────────────────┐
+│                         │
+│       ┌─────────┐       │
+│       │ ROI     │       │
+│       │ person  │       │
+│       └─────────┘       │
+│                         │
+└─────────────────────────┘
+          │ crop
+          ▼
+    MediaPipe 실행
+          │ local coord
+          ▼
+    mappedFromCrop()
+          │ normalized global coord
+          ▼
+    full-frame sample과 비교/병합</pre>
+        <div class="panel">
+          <h3>왜 ROI가 정확도를 올리나?</h3>
+          <p>전체 화면에서 pose를 찾으면 암벽 배경, 홀드, 다른 사람/물체의 패턴이 후보를 흔들 수 있습니다. 사용자가 준 anchor 주변으로 crop하면 “여기 안에서만 사람을 찾아라”에 가까워져 오인식이 줄어듭니다.</p>
+          <p style="margin-top:12px">현재 reference box와 refine anchor 모두 이 원리를 사용합니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">22. Re-analyze vs 2x Analyze</div>
+      <h2>두 버튼은 의도가 다릅니다</h2>
+      <div class="grid-2">
+        <div class="matrix">
+          <div>Re-analyze</div><div>manual anchor 주변 ±1.5초만 촘촘히 다시 분석합니다.</div>
+          <div>Sampling</div><div>기본 250ms 간격, 기존 결과는 대부분 보존합니다.</div>
+          <div>Boundary</div><div>패치 앞뒤 0.5초는 patch 방향으로 blend해 튐을 줄입니다.</div>
+          <div>2x Analyze</div><div>전체 trim 구간을 더 촘촘한 190ms 간격으로 재분석합니다.</div>
+          <div>Use case</div><div>전체적으로 pose가 많이 틀린 영상에서 쓰는 비상 카드입니다.</div>
+        </div>
+        <pre class="code">if (manualAnchors.isNotEmpty()
+  && project.keyframes.isNotEmpty()
+  && !fullDenseReanalysis
+) {
+  analyzeRefinePatch(...)
+} else {
+  val baseTimes = if (fullDenseReanalysis) {
+    sampleTimes(trimStart, trimEnd, targetCount = 320, intervalMs = 190L)
+  } else {
+    sampleTimes(trimStart, trimEnd)
+  }
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">23. Patch Merge</div>
+      <h2>국소 재분석은 기존 결과 위에 “부분 교체”됩니다</h2>
+      <div class="grid-2">
+        <pre class="code">private fun mergeRefinePatch(
+  base: List&lt;CropKeyframe&gt;,
+  patch: List&lt;CropKeyframe&gt;,
+  anchors: List&lt;CropKeyframe&gt;,
+  trimStart: Long,
+  trimEnd: Long
+): List&lt;CropKeyframe&gt; {
+  val windows = anchors.map {
+    (it.timeMs - REFINE_PATCH_RADIUS_MS)..(it.timeMs + REFINE_PATCH_RADIUS_MS)
+  }
+  val outside = base
+    .filter { keyframe -> windows.none { keyframe.timeMs in it } }
+    .map { blendTowardPatchBoundary(it, patch, windows) }
+  return (outside + patch + anchors).distinctBy { it.timeMs }.sortedBy { it.timeMs }
+}</pre>
+        <div class="panel">
+          <h3>읽는 포인트</h3>
+          <ul>
+            <li><strong>base</strong>: 기존 전체 분석 결과</li>
+            <li><strong>patch</strong>: anchor 주변에서 새로 추적한 결과</li>
+            <li><strong>anchors</strong>: 사용자가 직접 찍은 hard keyframe</li>
+            <li><strong>blend</strong>: 패치 시작/끝 경계에서 갑작스런 튐을 완화</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">24. Smoothing & Simplify</div>
+      <h2>분석 결과는 곧바로 쓰지 않고 부드럽게 다듬습니다</h2>
+      <div class="grid-2">
+        <div class="stack">
+          <div class="panel soft-blue"><h3><code>smooth()</code></h3><p>이전·현재·다음 keyframe을 섞어 갑작스런 흔들림을 줄입니다.</p></div>
+          <div class="panel soft-green"><h3><code>simplify()</code></h3><p>너무 많은 keyframe을 일부 줄여 preview/export 부담을 줄입니다. 단, anchor 근처는 보존합니다.</p></div>
+          <div class="panel soft-linen"><h3><code>mergeAnchors()</code></h3><p>사용자가 직접 찍은 keyframe과 seed keyframe은 최종 결과에 다시 넣습니다.</p></div>
+        </div>
+        <pre class="code">current.copy(
+  centerX = (previous.centerX + current.centerX * 2f + next.centerX) / 4f,
+  centerY = (previous.centerY + current.centerY * 2f + next.centerY) / 4f
+)
+
+keyframes.filterIndexed { index, keyframe ->
+  index == 0 ||
+  index == keyframes.lastIndex ||
+  index % 2 == 0 ||
+  anchorTimes.any { abs(it - keyframe.timeMs) <= 260L }
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">25. Preview</div>
+      <h2>Preview는 실시간으로 keyframe을 보간해 crop을 시뮬레이션합니다</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>PreviewScreen의 책임</h3>
+          <ul>
+            <li>현재 재생 위치를 <code>scrubPosition</code>으로 동기화</li>
+            <li>Graph / Pose overlay 토글 제공</li>
+            <li>Refine 또는 Export 단계로 이동</li>
+            <li>Timeline 클릭 시 해당 위치부터 다시 재생</li>
+          </ul>
+        </div>
+        <pre class="code">OutputPreviewStage(
+  project = project,
+  scrubPosition = scrubPosition,
+  seekToken = seekToken,
+  showMotionGraph = showMotionGraph,
+  showPoseLandmarks = showPoseLandmarks,
+  onPlaybackPosition = { positionMs ->
+    onScrub(((positionMs - start) / (end - start)).coerceIn(0f, 1f))
+  }
+)</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">26. Debug Overlays</div>
+      <h2>Graph와 Pose Overlay는 분석 실패를 눈으로 확인하는 도구입니다</h2>
+      <div class="grid-2">
+        <div class="chart">
+          <h3>Crop center graph 개념도</h3>
+          <svg viewBox="0 0 520 300" width="100%" height="100%" role="img" aria-label="crop center graph">
+            <rect x="24" y="20" width="470" height="240" rx="18" fill="#fbfcfe" stroke="#e4d8cf"/>
+            <line x1="54" y1="230" x2="470" y2="230" stroke="#d0b8ac" stroke-width="3"/>
+            <line x1="54" y1="54" x2="54" y2="230" stroke="#d0b8ac" stroke-width="3"/>
+            <polyline points="54,168 110,162 166,150 222,138 278,142 334,118 390,126 446,96" fill="none" stroke="#2563eb" stroke-width="5" stroke-linecap="round"/>
+            <polyline points="54,116 110,120 166,130 222,148 278,166 334,174 390,184 446,204" fill="none" stroke="#2f8f5b" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="334" cy="118" r="8" fill="#dc6b54"/>
+            <text x="54" y="276" font-size="20" fill="#667085">time</text>
+            <text x="382" y="66" font-size="20" fill="#2563eb">centerX</text>
+            <text x="382" y="92" font-size="20" fill="#2f8f5b">centerY</text>
+          </svg>
+        </div>
+        <div class="panel">
+          <h3>어떻게 읽어야 하나?</h3>
+          <ul>
+            <li>Graph가 급격히 튀면 crop path가 갑자기 이동했다는 뜻입니다.</li>
+            <li>Pose overlay가 사람과 동떨어져 있으면 MediaPipe raw landmark가 잘못 잡힌 것입니다.</li>
+            <li>단, 최종 crop은 raw landmark 하나가 아니라 filtered/constrained sample로 계산됩니다.</li>
+            <li>즉, overlay는 “왜 틀렸는지”를 보는 디버그 도구입니다.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">27. Refine UI</div>
+      <h2>Refine은 “사용자가 틀린 지점 하나를 알려주면 주변을 다시 보는” 화면입니다</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>코드단 동작</h3>
+          <ol>
+            <li>사용자가 preview에서 어색한 시간으로 scrub합니다.</li>
+            <li>Refine 화면에서 영상 위 원하는 위치를 탭/드래그합니다.</li>
+            <li><code>withManualKeyframe()</code>이 manual anchor를 저장합니다.</li>
+            <li><code>Re-analyze</code>는 주변 ±1.5초만 다시 추적합니다.</li>
+            <li><code>2x Analyze</code>는 전체 구간을 더 촘촘히 재분석합니다.</li>
+          </ol>
+        </div>
+        <pre class="code">private fun MotionProject.withManualKeyframe(
+  timeMs: Long,
+  centerX: Float,
+  centerY: Float,
+  scale: Float
+): MotionProject {
+  val nextManual = upsertCropKeyframe(...)
+  val nextKeyframes = upsertCropKeyframe(...)
+  return copy(
+    keyframes = nextKeyframes,
+    manualKeyframes = nextManual,
+    analysisMessage = "Manual anchor added..."
+  )
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">28. Export Pipeline</div>
+      <h2>Export는 Preview와 같은 keyframe을 Media3 Matrix로 변환합니다</h2>
+      <div class="grid-2">
+        <pre class="arch">ExportScreen
+└─ Media3DynamicCropExporter.export()
+   ├─ output temp file 생성
+   ├─ MediaItem clipping 설정
+   ├─ Effects에 DynamicCropMatrixTransformation 추가
+   ├─ Transformer.start()
+   ├─ progressPercent polling
+   ├─ 완료 후 MediaStore에 복사
+   └─ temp file 삭제</pre>
+        <div class="panel">
+          <h3>중요한 안정성 포인트</h3>
+          <ul>
+            <li>완성 파일은 갤러리 <strong>Movies/MotionTrack Studio</strong>에 저장됩니다.</li>
+            <li>Android Q 이상에서는 <code>MediaStore</code>와 <code>IS_PENDING</code>을 사용합니다.</li>
+            <li>임시 파일은 갤러리 복사 후 삭제되어 앱 용량을 불필요하게 차지하지 않습니다.</li>
+            <li>export progress는 <code>Transformer.getProgress()</code>로 폴링합니다.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">29. Matrix Transformation</div>
+      <h2>실제 crop은 NDC 좌표계에서 scale/translate로 구현됩니다</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>직관적 설명</h3>
+          <p>특정 시간의 keyframe을 보간해 crop 사각형을 구합니다. 그 사각형이 출력 화면 전체에 꽉 차도록 영상을 이동하고 확대하는 matrix를 반환합니다.</p>
+          <ul>
+            <li><code>configure()</code>: 출력 해상도 결정</li>
+            <li><code>getMatrix()</code>: 시간별 변환 행렬 계산</li>
+            <li><code>cropRectFor()</code>: aspect와 scale에 맞는 crop 사각형 계산</li>
+            <li><code>interpolatedKeyframe()</code>: smoothstep 보간</li>
+          </ul>
+        </div>
+        <pre class="code">override fun getMatrix(presentationTimeUs: Long): Matrix {
+  val sourceTimeMs = trimStartMs + (presentationTimeUs / 1_000L)
+  val keyframe = interpolatedKeyframe(sourceTimeMs)
+  val rect = cropRectFor(keyframe)
+
+  val centerX = (leftNdc + rightNdc) / 2f
+  val centerY = (bottomNdc + topNdc) / 2f
+  val scaleX = (rightNdc - leftNdc) / 2f
+  val scaleY = (topNdc - bottomNdc) / 2f
+
+  return Matrix().apply {
+    postTranslate(-centerX, -centerY)
+    postScale(1f / scaleX, 1f / scaleY)
+  }
+}</pre>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">30. Full Code Flow</div>
+      <h2>Import부터 Export까지 코드 레벨 흐름도</h2>
+      <div class="pipeline">
+        <div class="node"><h3>1. ImportScreen</h3><p>영상 URI 선택 → <code>readVideoInfo()</code> → <code>MotionProject.sourceUri</code> 저장</p></div>
+        <div class="node"><h3>2. TrimScreen</h3><p><code>trimStartMs</code>, <code>trimEndMs</code> 갱신 → 썸네일 타임라인 표시</p></div>
+        <div class="node"><h3>3. FrameTargetScreen</h3><p><code>aspect</code>, <code>cropScale</code>, <code>bodyLandmarks</code>, <code>targetBox</code> 입력</p></div>
+        <div class="node"><h3>4. ReferenceBoxScreen</h3><p>선택적 <code>referenceBoxes</code> 추가 → pose 탐색 영역 제약</p></div>
+        <div class="node"><h3>5. AnalyzeScreen</h3><p><code>runTrackingAnalysis()</code> → MediaPipe/MLKit/Template → <code>keyframes</code></p></div>
+        <div class="node"><h3>6. PreviewScreen</h3><p><code>interpolatedCropKeyframe()</code>로 영상 위 crop preview, graph, pose overlay</p></div>
+        <div class="node"><h3>7. KeyframeScreen</h3><p><code>withManualKeyframe()</code> → local patch 또는 2x full re-analyze</p></div>
+        <div class="node"><h3>8. ExportScreen</h3><p><code>Media3DynamicCropExporter</code> → <code>DynamicCropMatrixTransformation</code> → Gallery</p></div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">31. Current Strengths</div>
+      <h2>현재 구조에서 잘 잡힌 부분</h2>
+      <div class="grid-3">
+        <div class="panel soft-blue"><h3>단일 데이터 계약</h3><p><code>CropKeyframe</code>이 preview/export/refine의 공통 언어라 결과 불일치를 줄일 수 있습니다.</p></div>
+        <div class="panel soft-green"><h3>현실적 fallback</h3><p>MediaPipe 실패 시 ML Kit, template 기반으로 내려가는 방어 구조가 있습니다.</p></div>
+        <div class="panel soft-linen"><h3>사용자 보정 반영</h3><p>6점, reference box, refine anchor가 모두 분석 품질을 높이는 힌트로 쓰입니다.</p></div>
+      </div>
+      <div class="callout"><p>가장 중요한 설계 원칙: 사용자가 준 정보는 단순 UI 표시가 아니라 분석 제약과 ROI 재탐색에 실제로 들어갑니다.</p></div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">32. Code Review Notes</div>
+      <h2>다음 리팩터링 때 검토할 만한 지점</h2>
+      <div class="grid-2">
+        <div class="panel">
+          <h3>MainActivity 크기</h3>
+          <p>현재 <code>MainActivity.kt</code>가 UI, gesture, preview, timeline, export UI까지 모두 들고 있어 3,000줄이 넘습니다. 기능 안정화 후 화면별 파일 분리가 좋습니다.</p>
+        </div>
+        <div class="panel">
+          <h3>Analyzer 튜닝값</h3>
+          <p>confidence threshold, sample interval, ROI expansion, blend radius가 모두 품질과 속도에 큰 영향을 줍니다. 상수와 실험 결과를 문서화하면 유지보수성이 올라갑니다.</p>
+        </div>
+        <div class="panel">
+          <h3>Progress reporting</h3>
+          <p>Analyze progress는 실제 처리량 기반이 아니라 UX용 진행에 가깝습니다. 샘플 처리 수 기반 progress로 바꾸면 사용자가 더 신뢰할 수 있습니다.</p>
+        </div>
+        <div class="panel">
+          <h3>Testing</h3>
+          <p>영상 알고리즘은 눈으로만 보면 회귀를 놓치기 쉽습니다. 대표 샘플 영상과 keyframe graph snapshot 비교가 필요합니다.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="slide">
+      <div class="eyebrow">33. How To Read The Code Next</div>
+      <h2>처음 보는 사람이 추천하는 코드 읽기 순서</h2>
+      <div class="grid-2">
+        <ol class="panel">
+          <li><code>MotionProject.kt</code>에서 상태 모델과 <code>EditorStep</code>을 먼저 봅니다.</li>
+          <li><code>MainActivity.kt</code>의 <code>MotionTrackApp()</code>에서 화면 전환을 따라갑니다.</li>
+          <li><code>FrameTargetScreen</code>과 <code>AnchorVideoStage</code>에서 좌표 입력을 봅니다.</li>
+          <li><code>runTrackingAnalysis()</code>에서 분석기 선택 순서를 확인합니다.</li>
+          <li><code>MediaPipePoseTrackingAnalyzer.analyze()</code>에서 전체 분석/부분 재분석 분기를 봅니다.</li>
+          <li><code>DynamicCropMatrixTransformation</code>에서 최종 export crop 적용 방식을 확인합니다.</li>
+        </ol>
+        <pre class="arch">읽기 순서
+MotionProject
+  ↓
+MotionTrackApp
+  ↓
+FrameTarget / Reference
+  ↓
+AnalyzeScreen
+  ↓
+MediaPipePoseTrackingAnalyzer
+  ↓
+Preview / Refine
+  ↓
+DynamicCropExporter</pre>
+      </div>
+    </section>
+
+    <section class="slide center">
+      <div class="eyebrow">Wrap-up</div>
+      <h2>MotionTrackingAPP의 본질</h2>
+      <p class="subtitle">이 앱은 “사람을 찾는 모델” 하나로 끝나는 앱이 아니라, 사용자의 기준점과 모델의 landmark, 시간 보간, ROI 재분석, export matrix를 하나의 crop path로 묶는 편집 파이프라인입니다.</p>
+      <div class="chip-row">
+        <span class="chip">State-driven UI</span>
+        <span class="chip">Pose-guided tracking</span>
+        <span class="chip">Keyframe contract</span>
+        <span class="chip">Gallery export</span>
+      </div>
+    </section>
+
+    <div class="footer">
+      <span>← / →, Space, 클릭으로 이동</span>
+      <span id="counter">1 / 36</span>
+    </div>
+    <div class="progress"><span id="progress"></span></div>
+    <div class="nav">
+      <button id="prev" type="button">←</button>
+      <button id="next" type="button">→</button>
+    </div>
+  </main>
+
+  <script>
+    const slides = Array.from(document.querySelectorAll(".slide"));
+    const progress = document.getElementById("progress");
+    const counter = document.getElementById("counter");
+    let index = 0;
+
+    function show(nextIndex) {
+      index = Math.max(0, Math.min(slides.length - 1, nextIndex));
+      slides.forEach((slide, i) => slide.classList.toggle("active", i === index));
+      progress.style.width = `${((index + 1) / slides.length) * 100}%`;
+      counter.textContent = `${index + 1} / ${slides.length}`;
+    }
+
+    function next() { show(index + 1); }
+    function prev() { show(index - 1); }
+
+    document.getElementById("next").addEventListener("click", (event) => {
+      event.stopPropagation();
+      next();
+    });
+    document.getElementById("prev").addEventListener("click", (event) => {
+      event.stopPropagation();
+      prev();
+    });
+    document.getElementById("deck").addEventListener("click", next);
+    window.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowRight" || event.key === " " || event.key === "PageDown") next();
+      if (event.key === "ArrowLeft" || event.key === "PageUp") prev();
+      if (event.key === "Home") show(0);
+      if (event.key === "End") show(slides.length - 1);
+    });
+    show(0);
+  </script>
+</body>
+</html>
